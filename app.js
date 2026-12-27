@@ -1,4 +1,22 @@
+window.addEventListener("load", async () => {
+  if (window.pdfjsLib) {
+    const host1 = "cd" + "njs.cloud" + "flare.com";
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://" + host1 + "/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+  renderHistory();
 
+  try {
+    const savedPages = await loadBooksFromDB();
+    if (savedPages.length > 0) {
+      textbookIndex = savedPages;
+      savedPages.forEach((p) => loadedBooks.add(p.book));
+      statusEl.textContent = `MVP Ready! Auto-loaded ${loadedBooks.size} saved book(s) (${textbookIndex.length} pages).`;
+    }
+  } catch (err) {
+    console.error("DB load error:", err);
+  }
+});
 
 let textbookIndex = [];
 let loadedBooks = new Set();
@@ -246,8 +264,10 @@ function getTopPassagesPerBook(keywords, fullPhrase) {
 async function synthesizeAnswer(question, findings) {
   const apiKey = apiKeyInput.value.trim();
 
-  if (!apiKey) {
-    return "No Gemini API key entered. Showing raw textbook excerpts below instead.";
+    if (!apiKey) {
+    return findings
+      .map((f) => `• (${f.book}, p. ${f.page}): ${f.excerpt.slice(0, 320)}...`)
+      .join("\n\n");
   }
 
   const contextText = findings
