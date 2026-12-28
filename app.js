@@ -24,32 +24,54 @@ const MVP_OWNER = Object.freeze({
 
 function getCurrentUserIdentity() {
   const rawEmail = (localStorage.getItem("mvp_user_email") || "").trim().toLowerCase();
-  const isOwner = rawEmail === MVP_OWNER.email;
+  const isOwner = rawEmail === MVP_OWNER.email.toLowerCase();
   if (isOwner) {
-    return { email: rawEmail, name: MVP_OWNER.name, isOwner: true };
+    return { email: MVP_OWNER.email, name: MVP_OWNER.name, isOwner: true };
   }
   if (rawEmail && rawEmail.includes("@")) {
-    const derivedName = rawEmail.split("@")[0].replace(/[._-]+/g, " ").trim();
+    const derivedName = rawEmail.split("@")[0].replace(/[^a-zA-Z0-9]/g, " ").trim() || "Student";
     const formattedName = derivedName.charAt(0).toUpperCase() + derivedName.slice(1);
     return { email: rawEmail, name: formattedName, isOwner: false };
   }
   return { email: "guest", name: "Guest", isOwner: false };
 }
 
+function applySavedSettings(showFeedback = false) {
+  if (apiKeyInput) {
+    localStorage.setItem("gemini_api_key", apiKeyInput.value.trim());
+  }
+  if (userEmailInput) {
+    localStorage.setItem("mvp_user_email", userEmailInput.value.trim().toLowerCase());
+  }
+  refreshDashboardUI();
+  initBlueDotFace();
+
+  if (showFeedback) {
+    const user = getCurrentUserIdentity();
+    const settingsStatus = document.getElementById("settingsStatus");
+    const msg = user.isOwner
+      ? `Welcome back, ${user.name}! Full Owner Access & Hologram Console unlocked.`
+      : `Saved settings for ${user.name}.`;
+    if (settingsStatus) settingsStatus.textContent = msg;
+    if (statusEl) statusEl.textContent = msg;
+    speak(msg);
+  }
+}
+
 if (apiKeyInput) {
   apiKeyInput.value = localStorage.getItem("gemini_api_key") || "";
-  apiKeyInput.addEventListener("input", () => {
-    localStorage.setItem("gemini_api_key", apiKeyInput.value.trim());
-  });
+  apiKeyInput.addEventListener("input", () => applySavedSettings(false));
 }
 
 if (userEmailInput) {
   userEmailInput.value = localStorage.getItem("mvp_user_email") || "";
-  userEmailInput.addEventListener("input", () => {
-    localStorage.setItem("mvp_user_email", userEmailInput.value.trim().toLowerCase());
-    refreshDashboardUI();
-  });
+  userEmailInput.addEventListener("input", () => applySavedSettings(false));
 }
+
+document.getElementById("saveSettingsBtn")?.addEventListener("click", () => {
+  applySavedSettings(true);
+});
+
 
 // ==========================================
 // 1. IndexedDB Offline Textbook Storage

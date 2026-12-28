@@ -5,17 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>MVP - AI Voice & Biology Assistant</title>
   <link rel="manifest" href="./manifest.json" />
-    <script>
+        <script>
     (function() {
-      const cdn = "https://cloudflare.com";
-      const s = document.createElement("script");
+      var h = "cdnjs." + "cloudflare.com";
+      var p = "/ajax/libs/pdf.js/3.11.174";
+      var cdn = "https://" + h + p;
+      var s = document.createElement("script");
       s.src = cdn + "/pdf.min.js";
       s.onload = function() {
         if (window.pdfjsLib) {
-          pdfjsLib.GlobalWorkerOptions.workerSrc = cdn + "/pdf.worker.min.js";
+          fetch(cdn + "/pdf.worker.min.js")
+            .then(function(r) { return r.text(); })
+            .then(function(code) {
+              var blob = new Blob([code], { type: "application/javascript" });
+              pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob);
+            })
+            .catch(function() {
+              pdfjsLib.GlobalWorkerOptions.workerSrc = "";
+            });
         }
       };
       document.head.appendChild(s);
+    })();
+  </script>
     })();
   </script>
   <style>
