@@ -521,22 +521,26 @@ ${user.name}'s Question: ${question}`;
 // ==========================================
 // 7. Main Search, Compare, Write, Speak & MacroDroid Flow
 // ==========================================
-const MACRODROID_URL = "https://macrodroid.com";
-
+const MD_DEVICE_ID = "d27e465f-8c94-4ed2-8b74-edfabaf68a7a";
+const MACRODROID_URL = "https://trigger." + "macrodroid" + ".com/" + MD_DEVICE_ID + "/MVP";
 async function sendToMacroDroid(action, target, spokenReply) {
-  if (statusEl) statusEl.textContent = `Android Command: ${action} -> ${target}`;
+  if (statusEl) statusEl.textContent = `Android Command: ${spokenReply}`;
   speak(spokenReply);
   try {
     const url = `${MACRODROID_URL}?action=${encodeURIComponent(action)}&target=${encodeURIComponent(target)}`;
     await fetch(url, { mode: "no-cors" });
     if (statusEl) statusEl.textContent = `Executed: ${spokenReply}`;
   } catch (err) {
-    if (statusEl) statusEl.textContent = `MacroDroid error: Check internet connection.`;
+    if (statusEl) statusEl.textContent = `MacroDroid error: ${err.message}`;
   }
 }
 
 async function tryAndroidCommand(rawQuery) {
-  const clean = rawQuery.toLowerCase().replace(/^mvp\s*,?\s*/i, "").trim();
+  const clean = rawQuery
+    .toLowerCase()
+    .replace(/^mvp\s*,?\s*/i, "")
+    .replace(/flash\s*lights?/g, "flashlight")
+    .trim();
 
   // 1. Dynamic "Open [App Name]" command
   const openMatch = clean.match(/^(?:open|launch|start)\s+(.+)$/i);
@@ -545,6 +549,41 @@ async function tryAndroidCommand(rawQuery) {
     await sendToMacroDroid("open_app", appName, `Opening ${appName}`);
     return true;
   }
+    // 1B. Screen Interaction & UI Actions
+  const clickMatch = clean.match(/^(?:click|tap|press)\s+(.+)$/i);
+  if (clickMatch) {
+    const labelToClick = clickMatch[1].trim();
+    await sendToMacroDroid("ui", `ui_click:${labelToClick}`, `Tapping ${labelToClick} on screen.`);
+    return true;
+  }
+
+  const typeMatch = rawQuery.match(/^(?:mvp\s*,?\s*)?(?:type|write|input)\s+(.+)$/i);
+  if (typeMatch) {
+    const textToType = typeMatch[1].trim();
+    await sendToMacroDroid("ui", `ui_type:${textToType}`, `Typing text on screen.`);
+    return true;
+  }
+
+  if (clean.includes("scroll down") || clean.includes("swipe down")) {
+    await sendToMacroDroid("ui", "ui_scroll_down", "Scrolling down.");
+    return true;
+  }
+
+  if (clean.includes("scroll up") || clean.includes("swipe up")) {
+    await sendToMacroDroid("ui", "ui_scroll_up", "Scrolling up.");
+    return true;
+  }
+
+  if (clean.includes("go back") || clean === "back") {
+    await sendToMacroDroid("ui", "ui_back", "Going back.");
+    return true;
+  }
+
+  if (clean.includes("read screen") || clean.includes("read my screen") || clean.includes("scan screen")) {
+    await sendToMacroDroid("ui", "ui_read", "Reading your screen now.");
+    return true;
+  }
+
 
   // 2. System toggles
   const systemMap = [
@@ -1002,6 +1041,80 @@ function initBlueDotFace() {
 
   renderFace();
 }
+// ==========================================
+// Visual Diagram / Screenshot Scanner (Gemini Vision)
+// ==========================================
+const imageInput = document.getElementById("imageInput");
+
+if (imageInput) {
+  imageInput.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const apiKey = (localStorage.getItem("gemini_api_key") || "").trim();
+    if (!apiKey) {
+      alert("Please enter and save your Gemini API Key in Settings first.");
+      switchTab("settings");
+      return;
+    }
+
+    const userPrompt = (queryInput && queryInput.value.trim())
+      ? queryInput.value.trim()
+      : "Analyze and explain this biology diagram, text, or screenshot clearly for exam revision.";
+
+    if (statusEl) statusEl.textContent = "📷 Scanning image with Gemini Vision...";
+    if (resultsEl) resultsEl.innerHTML = `<div class="answer-box">Analyzing image...</div>`;
+
+    try {
+      const base64Data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      const gHost = "generativelanguage." + "googleapis.com";
+      const gPath = "/v1beta/models/gemini-2.5-flash:generateContent?key=";
+      const response = await fetch(
+        "https://" + gHost + gPath + encodeURIComponent(apiKey),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: userPrompt },
+                { inline_data: { mime_type: file.type || "image/jpeg", data: base64Data } }
+              ]
+            }]
+          })
+        }
+      );
+
+      const data = await response.json();
+      const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text || "Could not read the image.";
+
+      if (resultsEl) {
+        resultsEl.innerHTML = `
+          <div class="answer-box">
+            <div class="meta">📷 Visual Scan Result</div>
+            <div>${reply.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>
+          </div>`;
+      }
+      if (statusEl) statusEl.textContent = "Visual scan complete.";
+      if (typeof saveHistoryItem === "function") {
+        saveHistoryItem(`[Image Scan] ${userPrompt}`, reply);
+      }
+      if (typeof speak === "function") {
+        speak(reply);
+      }
+    } catch (err) {
+      if (statusEl) statusEl.textContent = "Image scan failed: " + err.message;
+    } finally {
+      imageInput.value = "";
+    }
+  });
+}
 
 // ==========================================
 // 11. Startup & Lifecycle Initialization
@@ -1009,8 +1122,15 @@ function initBlueDotFace() {
 window.addEventListener("load", async () => {
   if (window.pdfjsLib) {
     const host1 = "cd" + "njs.cloud" + "flare.com";
-    pdfjsLib.GlobalWorkerOptions.workerSrc =
-      "https://" + host1 + "/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    fetch("https://" + host1 + "/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js")
+      .then((r) => r.text())
+      .then((code) => {
+        const blob = new Blob([code], { type: "application/javascript" });
+        pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob);
+      })
+      .catch(() => {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "";
+      });
   }
   renderHistory();
 
@@ -1020,7 +1140,7 @@ window.addEventListener("load", async () => {
       textbookIndex = savedPages;
       savedPages.forEach((p) => loadedBooks.add(p.book));
       if (statusEl) {
-        statusEl.textContent = `MVP Ready! Auto-loaded ${loadedBooks.size} saved textbook(s) (${textbookIndex.length} pages).`;
+        statusEl.textContent = `MVP Ready! Auto-loaded ${loadedBooks.size} book(s) (${savedPages.length} pages).`;
       }
     }
   } catch (err) {
@@ -1030,9 +1150,23 @@ window.addEventListener("load", async () => {
   refreshDashboardUI();
   initBlueDotFace();
 
-  // Auto-start listening when summoned via Floating Bubble (?autolisten=1)
+  // Auto-start listening or read screen text passed from MacroDroid
   const params = new URLSearchParams(window.location.search);
-  if (params.get("autolisten") === "1") {
+  const screenText = params.get("screen");
+  const directQuery = params.get("q");
+
+  if (screenText) {
+    const cleanScreen = decodeURIComponent(screenText).slice(0, 3500);
+    setTimeout(() => {
+      if (queryInput) queryInput.value = `Explain what is on my screen:\n\n${cleanScreen}`;
+      document.getElementById("searchBtn")?.click();
+    }, 700);
+  } else if (directQuery) {
+    setTimeout(() => {
+      if (queryInput) queryInput.value = decodeURIComponent(directQuery);
+      document.getElementById("searchBtn")?.click();
+    }, 700);
+  } else if (params.get("autolisten") === "1") {
     setTimeout(() => {
       document.getElementById("micBtn")?.click();
     }, 600);
