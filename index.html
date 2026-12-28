@@ -454,7 +454,12 @@
       <span>Settings</span>
     </button>
   </nav>
-
+  
+<script>
+  window.onerror = function(msg, url, line) {
+    alert("Error on line " + line + ": " + msg);
+  };
+</script>
   <script src="app.js"></script>
   <script>
     if ("serviceWorker" in navigator) {

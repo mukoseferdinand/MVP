@@ -118,7 +118,7 @@ document.getElementById("pdfInput").addEventListener("change", async (e) => {
   speak(`MVP is ready. Saved ${loadedBooks.size} textbooks to phone storage.`);
 });
 
-document.getElementById("clearBooksBtn").addEventListener("click", async () => {
+document.getElementById("clearBooksBtn")?.addEventListener("click", async () => {
   if (confirm("Remove saved textbooks from phone storage?")) {
     await clearBooksFromDB();
     textbookIndex = [];
@@ -137,7 +137,7 @@ function speak(text) {
 }
 
 
-document.getElementById("stopSpeakBtn").addEventListener("click", () => {
+document.getElementById("stopSpeakBtn")?.addEventListener("click", () => {
   window.speechSynthesis.cancel();
 });
 
@@ -566,7 +566,7 @@ async function handleQuery(rawQuery) {
   }
 }
 
-document.getElementById("searchBtn").addEventListener("click", () => {
+document.getElementById("searchBtn")?.addEventListener("click", () => {
   handleQuery(queryInput.value);
 });
 
@@ -581,7 +581,7 @@ if (SpeechRecognition) {
 
   let finalTranscript = "";
 
-  document.getElementById("micBtn").addEventListener("click", () => {
+  document.getElementById("micBtn")?.addEventListener("click", () => {
     window.speechSynthesis.cancel();
     finalTranscript = "";
     statusEl.textContent = "MVP is listening... Speak now.";
@@ -807,8 +807,10 @@ setTimeout(() => {
   refreshDashboardUI();
 }, 400);
 
-if (pdfInput) pdfInput.addEventListener("change", () => setTimeout(refreshDashboardUI, 1500));
-if (clearBooksBtn) clearBooksBtn.addEventListener("click", () => setTimeout(refreshDashboardUI, 300));
+const pdfEl = document.getElementById("pdfInput");
+const clearEl = document.getElementById("clearBooksBtn");
+if (pdfEl) pdfEl.addEventListener("change", () => setTimeout(refreshDashboardUI, 1500));
+if (clearEl) clearEl.addEventListener("click", () => setTimeout(refreshDashboardUI, 300));
 if (userEmailInput) userEmailInput.addEventListener("input", () => {
   initBlueDotFace();
   refreshDashboardUI();
