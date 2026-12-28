@@ -541,7 +541,14 @@ async function tryAndroidCommand(rawQuery) {
     .replace(/^mvp\s*,?\s*/i, "")
     .replace(/flash\s*lights?/g, "flashlight")
     .trim();
-
+  // 0. Multi-Step Autonomous Social & UI Agent Trigger
+  const agentMatch = rawQuery.match(/^(?:mvp\s*,?\s*)?(?:agent|automate|do task|message\s+\w+\s+on\s+whatsapp|send\s+whatsapp\s+to|reply\s+(?:to\s+)?(?:this\s+)?(?:message|chat))\b(.*)$/i);
+  if (agentMatch) {
+    const goal = rawQuery.replace(/^mvp\s*,?\s*/i, "").trim();
+    saveAgentState({ active: true, goal, step: 0, maxSteps: 8, history: [] });
+    await runAgentStep("");
+    return true;
+  }
   // 1. Dynamic "Open [App Name]" command
   const openMatch = clean.match(/^(?:open|launch|start)\s+(.+)$/i);
   if (openMatch) {
@@ -1115,6 +1122,130 @@ if (imageInput) {
     }
   });
 }
+// ==========================================
+// 1C. Multi-Step Autonomous Social & UI Agent Loop
+// ==========================================
+const AGENT_STATE_KEY = "mvp_agent_state";
+const stopAgentBtn = document.getElementById("stopAgentBtn");
+
+function getAgentState() {
+  try {
+    return JSON.parse(localStorage.getItem(AGENT_STATE_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
+function saveAgentState(state) {
+  if (!state) {
+    localStorage.removeItem(AGENT_STATE_KEY);
+    if (stopAgentBtn) stopAgentBtn.style.display = "none";
+  } else {
+    localStorage.setItem(AGENT_STATE_KEY, JSON.stringify(state));
+    if (stopAgentBtn) stopAgentBtn.style.display = "flex";
+  }
+}
+
+if (stopAgentBtn) {
+  stopAgentBtn.addEventListener("click", () => {
+    saveAgentState(null);
+    if (statusEl) statusEl.textContent = "🛑 Agent loop stopped.";
+    speak("Agent stopped.");
+  });
+}
+
+async function runAgentStep(screenObservation = "") {
+  const state = getAgentState();
+  if (!state || !state.active) return;
+
+  if (stopAgentBtn) stopAgentBtn.style.display = "flex";
+
+  if (state.step >= state.maxSteps) {
+    saveAgentState(null);
+    const stopMsg = "Agent stopped after reaching maximum steps.";
+    if (statusEl) statusEl.textContent = stopMsg;
+    speak(stopMsg);
+    return;
+  }
+
+  const apiKey = (localStorage.getItem("gemini_api_key") || "").trim();
+  if (!apiKey) {
+    saveAgentState(null);
+    alert("Add your Gemini API Key in Settings to run the Multi-Step Agent.");
+    return;
+  }
+
+  state.step += 1;
+  if (statusEl) statusEl.textContent = `🤖 Agent Step ${state.step}/${state.maxSteps}: Thinking...`;
+
+  const prompt = `You are MVP, Peach's personal Android UI & Social Media Automation Agent.
+Goal: "${state.goal}"
+Steps already executed: ${JSON.stringify(state.history)}
+Latest screen text observation:
+"""
+${(screenObservation || "No screen text captured yet.").slice(0, 3500)}
+"""
+
+Choose the SINGLE next Android action to complete the goal. Reply ONLY with valid JSON (no markdown, no backticks) in this exact format:
+{"action":"open_app|ui_click|ui_type|ui_scroll_down|ui_scroll_up|ui_back|ui_read|done","target":"value","say":"short spoken status"}
+
+Action Rules:
+1. "open_app" -> target is app name (e.g. "whatsapp"). Always follow "open_app" with "ui_read" on the next step so you can see the screen.
+2. "ui_read" -> target is "ui_read". Captures current screen text. Use this whenever you need to see chats, buttons, or verify who is on screen.
+3. "ui_click" -> target is "ui_click:Exact Label". Taps a visible button, contact name, or input box.
+4. "ui_type" -> target is "ui_type:text to paste". Pastes text into the currently focused text box.
+5. "ui_scroll_down" / "ui_scroll_up" -> target is "ui_scroll_down" or "ui_scroll_up".
+6. "done" -> target is "done", put a brief confirmation in "say".
+
+WhatsApp & Social Media Rules:
+- To message a contact on WhatsApp:
+  Step A: "open_app" with target "whatsapp", then "ui_read".
+  Step B: If the contact's name is visible on screen, use "ui_click:Contact Name". If not visible, use "ui_click:Search" (or "ui_click:Ask Meta AI or Search"), then "ui_type:Contact Name", then "ui_read", then "ui_click:Contact Name".
+  Step C: Once inside the person's chat (verify their name is in the screen text), tap the input field first using "ui_click:Message", then use "ui_type:your message text", then tap Send using "ui_click:Send".
+- If asked to "reply" without exact wording, read the latest incoming message from the screen text and write a natural, friendly reply on Peach's behalf.
+- NEVER click "Send" unless you have verified the intended recipient's name is on screen.`;
+
+  try {
+    const gHost = "generativelanguage." + "googleapis.com";
+    const gPath = "/v1beta/models/gemini-2.5-flash:generateContent?key=";
+    const res = await fetch("https://" + gHost + gPath + encodeURIComponent(apiKey), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }]
+      })
+    });
+
+    const data = await res.json();
+    const rawText = (data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}")
+      .replace(/```json|```/gi, "")
+      .trim();
+    const decision = JSON.parse(rawText);
+
+    state.history.push({ step: state.step, action: decision.action, target: decision.target });
+    saveAgentState(state);
+
+    if (decision.action === "done") {
+      saveAgentState(null);
+      const doneMsg = decision.say || "Social task complete.";
+      if (resultsEl) {
+        resultsEl.innerHTML = `<div class="answer-box"><div class="meta">🤖 Agent Completed (${state.step} steps)</div><div>${doneMsg}</div></div>`;
+      }
+      if (statusEl) statusEl.textContent = doneMsg;
+      speak(doneMsg);
+      return;
+    }
+
+    await sendToMacroDroid(decision.action, decision.target, decision.say || `Step ${state.step}`);
+
+    if (decision.action !== "ui_read") {
+      setTimeout(() => runAgentStep(screenObservation), 2200);
+    }
+  } catch (err) {
+    saveAgentState(null);
+    if (statusEl) statusEl.textContent = "Agent error: " + err.message;
+  }
+}
 
 // ==========================================
 // 11. Startup & Lifecycle Initialization
@@ -1155,11 +1286,16 @@ window.addEventListener("load", async () => {
   const screenText = params.get("screen");
   const directQuery = params.get("q");
 
-  if (screenText) {
+    if (screenText) {
     const cleanScreen = decodeURIComponent(screenText).slice(0, 3500);
+    const activeAgent = getAgentState();
     setTimeout(() => {
-      if (queryInput) queryInput.value = `Explain what is on my screen:\n\n${cleanScreen}`;
-      document.getElementById("searchBtn")?.click();
+      if (activeAgent && activeAgent.active) {
+        runAgentStep(cleanScreen);
+      } else {
+        if (queryInput) queryInput.value = `Explain what is on my screen:\n\n${cleanScreen}`;
+        document.getElementById("searchBtn")?.click();
+      }
     }, 700);
   } else if (directQuery) {
     setTimeout(() => {
