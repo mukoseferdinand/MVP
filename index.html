@@ -2,65 +2,464 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>MVP — AI Voice & Biology Assistant</title>
   <link rel="manifest" href="./manifest.json" />
-      <script>
+  <script>
     const host1 = "cd" + "njs.cloud" + "flare.com";
     const s = document.createElement("script");
     s.src = "https://" + host1 + "/ajax/libs/pdf.js/3.11.174/pdf.min.js";
     document.head.appendChild(s);
   </script>
   <style>
-    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 16px; }
-    .card { background: #1e293b; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-    h1 { font-size: 1.35rem; margin: 0 0 8px; color: #38bdf8; }
-    h2 { font-size: 1.1rem; margin: 0 0 10px; color: #38bdf8; }
-    button { background: #0284c7; color: white; border: none; padding: 10px 14px; border-radius: 8px; font-size: 0.9rem; cursor: pointer; margin-right: 6px; margin-top: 8px; }
-    button.mic { background: #16a34a; font-weight: bold; }
-    button.stop { background: #dc2626; }
-    button.secondary { background: #334155; }
-    input[type="text"], input[type="password"] { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; box-sizing: border-box; margin-top: 8px; }
-    .status { font-size: 0.9rem; color: #94a3b8; margin-top: 8px; }
-    .answer-box { background: #0f172a; border-left: 4px solid #22c55e; padding: 14px; margin-top: 12px; border-radius: 6px; line-height: 1.5; white-space: pre-wrap; }
-    .source-box { background: #0f172a; border-left: 4px solid #38bdf8; padding: 10px; margin-top: 8px; border-radius: 6px; font-size: 0.85rem; color: #cbd5e1; }
-    .history-item { background: #0f172a; border: 1px solid #334155; border-left: 4px solid #a855f7; padding: 12px; margin-top: 10px; border-radius: 8px; }
-    .history-q { font-weight: bold; color: #e9d5ff; margin-bottom: 4px; }
-    .history-time { font-size: 0.75rem; color: #94a3b8; margin-bottom: 6px; }
-    .history-a { font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap; color: #f1f5f9; }
-    .meta { font-size: 0.8rem; color: #38bdf8; font-weight: bold; margin-bottom: 4px; }
+    :root {
+      --bg-main: #060f1e;
+      --bg-card: #0f1e36;
+      --bg-inner: #081326;
+      --border: #1e3354;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --blue: #0284c7;
+      --green: #059669;
+      --red: #dc2626;
+      --chip-bg: #132847;
+      --chip-text: #38bdf8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg-main);
+      color: var(--text-main);
+      padding-bottom: 85px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .container { max-width: 520px; margin: 0 auto; padding: 18px 16px; }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .eyebrow {
+      font-size: 0.72rem;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--chip-text);
+      font-weight: 700;
+    }
+    .owner-badge {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    .hero-title { font-size: 1.75rem; font-weight: 800; line-height: 1.18; margin-bottom: 8px; }
+    .hero-sub { font-size: 0.9rem; color: var(--text-muted); line-height: 1.45; margin-bottom: 18px; }
+
+    /* Stats Row */
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+    }
+    .stat-num { font-size: 1.65rem; font-weight: 800; color: #ffffff; margin-bottom: 4px; }
+    .stat-label { font-size: 0.8rem; color: var(--text-muted); }
+
+    /* Cards */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .card-title { font-size: 1.05rem; font-weight: 700; }
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--chip-text);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Book Item Rows */
+    .book-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-inner);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .book-left { display: flex; align-items: center; gap: 12px; overflow: hidden; }
+    .book-icon {
+      width: 40px; height: 40px;
+      background: #132847;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem; flex-shrink: 0;
+    }
+    .book-name {
+      font-size: 0.92rem; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px;
+    }
+    .book-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+    .badge-loaded {
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    /* Inputs & Buttons */
+    input[type="text"], input[type="password"], input[type="email"] {
+      width: 100%;
+      padding: 13px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-inner);
+      color: #ffffff;
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input:focus { border-color: var(--chip-text); }
+
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+    .chip {
+      background: var(--chip-bg);
+      color: var(--chip-text);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 12px;
+      border: none;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: #ffffff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .btn-blue { background: var(--blue); }
+    .btn-green { background: var(--green); }
+    .btn-red { background: var(--red); }
+    .btn-dark { background: #1e293b; border: 1px solid var(--border); }
+
+    .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+
+    /* Status & Answers */
+    .status { font-size: 0.82rem; color: var(--chip-text); margin-top: 10px; line-height: 1.4; }
+    .answer-box {
+      background: var(--bg-inner);
+      border-left: 4px solid var(--green);
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 14px;
+      font-size: 0.94rem;
+      line-height: 1.6;
+      white-space: pre-wrap;
+    }
+    .meta { font-size: 0.78rem; color: var(--chip-text); font-weight: 700; margin-bottom: 6px; }
+
+    /* History Items */
+    .history-item {
+      background: var(--bg-inner);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .history-q { font-weight: 700; color: #e2e8f0; font-size: 0.92rem; margin-bottom: 4px; }
+    .history-time { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 6px; }
+    .history-a { font-size: 0.88rem; color: #cbd5e1; line-height: 1.5; white-space: pre-wrap; }
+
+    /* Screens / Tabs */
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0; left: 0; right: 0;
+      background: #081224;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 8px 0 10px;
+      z-index: 100;
+    }
+    .nav-item {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav-item.active { color: var(--chip-text); }
+    .nav-icon { font-size: 1.2rem; }
+        /* Owner Exclusive Digital Face & Words Panel */
+    .owner-holo-card {
+      display: none;
+      background: linear-gradient(135deg, #07142b 0%, #0b1f40 100%);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      box-shadow: 0 0 22px rgba(2, 132, 199, 0.2);
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 16px;
+      grid-template-columns: 125px 1fr;
+      gap: 14px;
+      align-items: center;
+    }
+    .owner-holo-card.visible { display: grid; }
+    .face-box {
+      width: 125px;
+      height: 145px;
+      background: #040b18;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .words-panel {
+      background: rgba(4, 11, 24, 0.75);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      border-radius: 12px;
+      padding: 10px 12px;
+      height: 145px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .words-header {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 1.1px;
+      color: #38bdf8;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .words-stream {
+      font-size: 0.84rem;
+      color: #e0f2fe;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
   </style>
 </head>
 <body>
 
-  <div class="card">
-    <h1>MVP Assistant</h1>
-    <p class="status" id="status">1. Load your Biology PDFs & paste your free Gemini API key.</p>
-    <input type="file" id="pdfInput" accept="application/pdf" multiple />
-    <input type="password" id="apiKeyInput" placeholder="Paste Gemini API Key (saved locally)" />
-        <button class="secondary" id="clearBooksBtn">🗑 Clear Saved Textbooks</button>
+  <div class="container">
+    <!-- Top Header -->
+    <div class="topbar">
+      <span class="eyebrow">Your Study Space</span>
+            Guest Mode</span>
+    </div>
+
+    <!-- SCREEN 1: HOME -->
+    <section id="screen-home" class="screen active">
+      <h1 class="hero-title">Study smarter.<br>Understand deeper.</h1>
+      <p class="hero-sub">Ask questions, compare textbooks and learn directly from your study materials.</p>
+            <!-- OWNER-ONLY DIGITAL BLUE DOT FACE + WORDS PANEL -->
+      <div id="ownerHoloConsole" class="owner-holo-card">
+        <div class="face-box">
+          <canvas id="ownerFaceCanvas" width="125" height="145"></canvas>
+        </div>
+        <div class="words-panel">
+          <div>
+            <div class="words-header">● MVP Core Voice Feed</div>
+            <div class="words-stream" id="ownerWordsStream">Welcome back, Peach. Neural core online and ready for your command.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-num" id="statBooks">00</div>
+          <div class="stat-label">Books loaded</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="statPages">0</div>
+          <div class="stat-label">Pages available</div>
+        </div>
+      </div>
+
+      <!-- My Study Library Preview -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">My Study Library</span>
+          <button class="link-btn" onclick="switchTab('library')">View all →</button>
+        </div>
+        <div id="homeLibraryPreview">
+          <div class="book-row">
+            <div class="book-left">
+              <div class="book-icon">📖</div>
+              <div>
+                <div class="book-name">No textbooks loaded yet</div>
+                <div class="book-meta">Tap below to add PDF study materials</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button class="btn btn-blue" onclick="document.getElementById('pdfInput').click()">
+          ⬆️ Add Study Materials
+        </button>
+        <input type="file" id="pdfInput" accept="application/pdf" multiple style="display:none;" />
+        <p class="status" id="status">1. Load your Biology PDFs to begin.</p>
+      </div>
+
+      <!-- Ask your MVP Assistant -->
+      <div class="card">
+        <div class="card-title" style="margin-bottom:4px;">Ask your MVP Assistant</div>
+        <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:12px;">What would you like to understand today?</p>
+
+        <input type="text" id="queryInput" placeholder="Ask a question about your textbooks..." />
+
+        <div class="chips">
+          <span class="chip" onclick="setQuickPrompt('Explain in detail: ')">Explain a topic</span>
+          <span class="chip" onclick="setQuickPrompt('Compare both textbooks on ')">Compare books</span>
+          <span class="chip" onclick="setQuickPrompt('Summarize key concepts of ')">Summarise</span>
+        </div>
+
+        <button class="btn btn-green" id="searchBtn">✨ Ask MVP</button>
+
+        <div class="action-row">
+          <button class="btn btn-dark" id="micBtn">🎤 Voice Ask</button>
+          <button class="btn btn-red" id="stopSpeakBtn">⏹ Stop Audio</button>
+        </div>
+
+        <div id="results"></div>
+      </div>
+
+      <!-- Recent Study Activity -->
+      <div class="card" onclick="switchTab('history')" style="cursor:pointer;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <div class="book-icon">🕒</div>
+            <div>
+              <div class="card-title" style="font-size:0.95rem;">Recent Study Activity</div>
+              <div class="book-meta">Tap to view saved questions & answers</div>
+            </div>
+          </div>
+          <span style="color:var(--text-muted); font-size:1.2rem;">›</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 2: LIBRARY -->
+    <section id="screen-library" class="screen">
+      <h2 class="hero-title" style="font-size:1.45rem;">My Study Library</h2>
+      <p class="hero-sub">Upload, manage, and inspect your indexed Biology textbooks.</p>
+
+      <div class="card">
+        <div id="fullLibraryList"></div>
+        <button class="btn btn-blue" onclick="document.getElementById('pdfInput').click()" style="margin-top:8px;">
+          ⬆️ Upload More PDFs
+        </button>
+        <button class="btn btn-dark" id="clearBooksBtn" style="margin-top:10px;">
+          🗑️ Clear Saved Textbooks
+        </button>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: HISTORY -->
+    <section id="screen-history" class="screen">
+      <h2 class="hero-title" style="font-size:1.45rem;">Study History</h2>
+      <p class="hero-sub">Review your previous questions, synthesized answers, and notes.</p>
+
+      <div class="card">
+        <div id="historyList"></div>
+      </div>
+    </section>
+
+    <!-- SCREEN 4: SETTINGS -->
+    <section id="screen-settings" class="screen">
+      <h2 class="hero-title" style="font-size:1.45rem;">Settings & Identity</h2>
+      <p class="hero-sub">Manage your identity, Gemini API key, and MVP's evolving memory.</p>
+
+      <div class="card">
+        <div class="card-title" style="margin-bottom:6px;">User Identification</div>
+        <p class="book-meta" style="margin-bottom:10px;">Enter your email so MVP knows how to address you.</p>
+        <input type="email" id="userEmailInput" placeholder="Enter your email (e.g. name@gmail.com)" />
+
+        <div class="card-title" style="margin:16px 0 6px;">Gemini AI Key</div>
+        <p class="book-meta" style="margin-bottom:10px;">Required when online for deep textbook reasoning & autonomous learning.</p>
+        <input type="password" id="apiKeyInput" placeholder="Paste Gemini API Key here" />
+      </div>
+
+      <div class="card">
+        <div class="card-title" style="margin-bottom:6px;">MVP Evolving Memory</div>
+        <p class="book-meta" id="memoryStatsText" style="margin-bottom:12px;">0 learned facts • 0 self-evolved rules</p>
+        <button class="btn btn-dark" onclick="refreshDashboardUI()">🔄 Refresh Stats</button>
+      </div>
+    </section>
   </div>
 
-  <div class="card">
-    <button class="mic" id="micBtn">🎤 Ask MVP</button>
-    <button class="stop" id="stopSpeakBtn">⏹ Stop Audio</button>
-    <input type="text" id="queryInput" placeholder="Ask MVP (e.g., Compare speciation in both books)..." />
-    <button id="searchBtn">Compare & Answer</button>
-    <div id="results"></div>
-  </div>
-
-  <div class="card">
-    <h2>📚 Saved Study History</h2>
-    <button class="secondary" id="exportBtn">📥 Download All Notes (.txt)</button>
-    <button class="stop" id="clearHistoryBtn">🗑 Clear History</button>
-    <div id="historyList"></div>
-  </div>
+  <!-- Bottom Navigation Bar -->
+  <nav class="bottom-nav">
+    <button class="nav-item active" id="nav-home" onclick="switchTab('home')">
+      <span class="nav-icon">🏠</span>
+      <span>Home</span>
+    </button>
+    <button class="nav-item" id="nav-library" onclick="switchTab('library')">
+      <span class="nav-icon">📚</span>
+      <span>Library</span>
+    </button>
+    <button class="nav-item" id="nav-history" onclick="switchTab('history')">
+      <span class="nav-icon">🕒</span>
+      <span>History</span>
+    </button>
+    <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
+      <span class="nav-icon">⚙️</span>
+      <span>Settings</span>
+    </button>
+  </nav>
 
   <script src="app.js"></script>
   <script>
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js");
-  }
-</script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(console.error);
+    }
+  </script>
 </body>
 </html>
