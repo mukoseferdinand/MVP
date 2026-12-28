@@ -259,7 +259,7 @@ document.getElementById("exportBtn")?.addEventListener("click", () => {
   a.click();
 });
 
-document.getElementById("clearHistoryBtn").addEventListener("click", () => {
+document.getElementById("clearHistoryBtn")?.addEventListener("click", () => {
   if (confirm("Delete all saved study history?")) {
     localStorage.removeItem("mvp_study_history");
     renderHistory();
