@@ -3,13 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>MVP — AI Voice & Biology Assistant</title>
+  <title>MVP - AI Voice & Biology Assistant</title>
   <link rel="manifest" href="./manifest.json" />
-  <script>
-    const host1 = "cd" + "njs.cloud" + "flare.com";
-    const s = document.createElement("script");
-    s.src = "https://" + host1 + "/ajax/libs/pdf.js/3.11.174/pdf.min.js";
-    document.head.appendChild(s);
+    <script>
+    (function() {
+      const cdn = "https://cloudflare.com";
+      const s = document.createElement("script");
+      s.src = cdn + "/pdf.min.js";
+      s.onload = function() {
+        if (window.pdfjsLib) {
+          pdfjsLib.GlobalWorkerOptions.workerSrc = cdn + "/pdf.worker.min.js";
+        }
+      };
+      document.head.appendChild(s);
+    })();
   </script>
   <style>
     :root {
@@ -35,7 +42,7 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    .container { max-width: 520px; margin: 0 auto; padding: 18px 16px; }
+    .container { max-width: 520px; margin: 0 auto; padding: 16px; }
 
     /* Top Header */
     .topbar {
@@ -61,8 +68,8 @@
       font-weight: 600;
     }
 
-    .hero-title { font-size: 1.75rem; font-weight: 800; line-height: 1.18; margin-bottom: 8px; }
-    .hero-sub { font-size: 0.9rem; color: var(--text-muted); line-height: 1.45; margin-bottom: 18px; }
+    .hero-title { font-size: 1.75rem; font-weight: 800; line-height: 1.2; margin-bottom: 6px; }
+    .hero-sub { font-size: 0.9rem; color: var(--text-muted); margin-bottom: 16px; }
 
     /* Stats Row */
     .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
@@ -72,8 +79,8 @@
       border-radius: 16px;
       padding: 16px;
     }
-    .stat-num { font-size: 1.65rem; font-weight: 800; color: #ffffff; margin-bottom: 4px; }
-    .stat-label { font-size: 0.8rem; color: var(--text-muted); }
+    .stat-num { font-size: 1.65rem; font-weight: 800; color: var(--chip-text); }
+    .stat-label { font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; }
 
     /* Cards */
     .card {
@@ -120,9 +127,9 @@
     }
     .book-name {
       font-size: 0.92rem; font-weight: 700;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .book-meta { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+    .book-meta { font-size: 0.78rem; color: var(--text-muted); }
     .badge-loaded {
       background: rgba(16, 185, 129, 0.15);
       color: #34d399;
@@ -180,7 +187,7 @@
     .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
 
     /* Status & Answers */
-    .status { font-size: 0.82rem; color: var(--chip-text); margin-top: 10px; line-height: 1.4; }
+    .status { font-size: 0.82rem; color: var(--chip-text); margin-top: 10px; }
     .answer-box {
       background: var(--bg-inner);
       border-left: 4px solid var(--green);
@@ -191,7 +198,7 @@
       line-height: 1.6;
       white-space: pre-wrap;
     }
-    .meta { font-size: 0.78rem; color: var(--chip-text); font-weight: 700; margin-bottom: 6px; }
+    .meta { font-size: 0.78rem; color: var(--chip-text); margin-bottom: 6px; }
 
     /* History Items */
     .history-item {
@@ -234,10 +241,11 @@
     }
     .nav-item.active { color: var(--chip-text); }
     .nav-icon { font-size: 1.2rem; }
-        /* Owner Exclusive Digital Face & Words Panel */
+
+    /* Owner Exclusive Digital Face & Words Panel */
     .owner-holo-card {
       display: none;
-      background: linear-gradient(135deg, #07142b 0%, #0b1f40 100%);
+      background: linear-gradient(135deg, #07142b 0%, #0d2142 100%);
       border: 1px solid rgba(56, 189, 248, 0.45);
       box-shadow: 0 0 22px rgba(2, 132, 199, 0.2);
       border-radius: 18px;
@@ -288,183 +296,190 @@
 </head>
 <body>
 
-  <div class="container">
-    <!-- Top Header -->
-    <div class="topbar">
-      <span class="eyebrow">Your Study Space</span>
-            Guest Mode</span>
-    </div>
-
-    <!-- SCREEN 1: HOME -->
-    <section id="screen-home" class="screen active">
-      <h1 class="hero-title">Study smarter.<br>Understand deeper.</h1>
-      <p class="hero-sub">Ask questions, compare textbooks and learn directly from your study materials.</p>
-            <!-- OWNER-ONLY DIGITAL BLUE DOT FACE + WORDS PANEL -->
-      <div id="ownerHoloConsole" class="owner-holo-card">
-        <div class="face-box">
-          <canvas id="ownerFaceCanvas" width="125" height="145"></canvas>
-        </div>
-        <div class="words-panel">
-          <div>
-            <div class="words-header">● MVP Core Voice Feed</div>
-            <div class="words-stream" id="ownerWordsStream">Welcome back, Peach. Neural core online and ready for your command.</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Stats -->
-      <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-num" id="statBooks">00</div>
-          <div class="stat-label">Books loaded</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-num" id="statPages">0</div>
-          <div class="stat-label">Pages available</div>
-        </div>
-      </div>
-
-      <!-- My Study Library Preview -->
-      <div class="card">
-        <div class="card-header">
-          <span class="card-title">My Study Library</span>
-          <button class="link-btn" onclick="switchTab('library')">View all →</button>
-        </div>
-        <div id="homeLibraryPreview">
-          <div class="book-row">
-            <div class="book-left">
-              <div class="book-icon">📖</div>
-              <div>
-                <div class="book-name">No textbooks loaded yet</div>
-                <div class="book-meta">Tap below to add PDF study materials</div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <button class="btn btn-blue" onclick="document.getElementById('pdfInput').click()">
-          ⬆️ Add Study Materials
-        </button>
-        <input type="file" id="pdfInput" accept="application/pdf" multiple style="display:none;" />
-        <p class="status" id="status">1. Load your Biology PDFs to begin.</p>
-      </div>
-
-      <!-- Ask your MVP Assistant -->
-      <div class="card">
-        <div class="card-title" style="margin-bottom:4px;">Ask your MVP Assistant</div>
-        <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:12px;">What would you like to understand today?</p>
-
-        <input type="text" id="queryInput" placeholder="Ask a question about your textbooks..." />
-
-        <div class="chips">
-          <span class="chip" onclick="setQuickPrompt('Explain in detail: ')">Explain a topic</span>
-          <span class="chip" onclick="setQuickPrompt('Compare both textbooks on ')">Compare books</span>
-          <span class="chip" onclick="setQuickPrompt('Summarize key concepts of ')">Summarise</span>
-        </div>
-
-        <button class="btn btn-green" id="searchBtn">✨ Ask MVP</button>
-
-        <div class="action-row">
-          <button class="btn btn-dark" id="micBtn">🎤 Voice Ask</button>
-          <button class="btn btn-red" id="stopSpeakBtn">⏹ Stop Audio</button>
-        </div>
-
-        <div id="results"></div>
-      </div>
-
-      <!-- Recent Study Activity -->
-      <div class="card" onclick="switchTab('history')" style="cursor:pointer;">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div style="display:flex; align-items:center; gap:12px;">
-            <div class="book-icon">🕒</div>
-            <div>
-              <div class="card-title" style="font-size:0.95rem;">Recent Study Activity</div>
-              <div class="book-meta">Tap to view saved questions & answers</div>
-            </div>
-          </div>
-          <span style="color:var(--text-muted); font-size:1.2rem;">›</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- SCREEN 2: LIBRARY -->
-    <section id="screen-library" class="screen">
-      <h2 class="hero-title" style="font-size:1.45rem;">My Study Library</h2>
-      <p class="hero-sub">Upload, manage, and inspect your indexed Biology textbooks.</p>
-
-      <div class="card">
-        <div id="fullLibraryList"></div>
-        <button class="btn btn-blue" onclick="document.getElementById('pdfInput').click()" style="margin-top:8px;">
-          ⬆️ Upload More PDFs
-        </button>
-        <button class="btn btn-dark" id="clearBooksBtn" style="margin-top:10px;">
-          🗑️ Clear Saved Textbooks
-        </button>
-      </div>
-    </section>
-
-    <!-- SCREEN 3: HISTORY -->
-    <section id="screen-history" class="screen">
-      <h2 class="hero-title" style="font-size:1.45rem;">Study History</h2>
-      <p class="hero-sub">Review your previous questions, synthesized answers, and notes.</p>
-
-      <div class="card">
-        <div id="historyList"></div>
-      </div>
-    </section>
-
-    <!-- SCREEN 4: SETTINGS -->
-    <section id="screen-settings" class="screen">
-      <h2 class="hero-title" style="font-size:1.45rem;">Settings & Identity</h2>
-      <p class="hero-sub">Manage your identity, Gemini API key, and MVP's evolving memory.</p>
-
-      <div class="card">
-        <div class="card-title" style="margin-bottom:6px;">User Identification</div>
-        <p class="book-meta" style="margin-bottom:10px;">Enter your email so MVP knows how to address you.</p>
-        <input type="email" id="userEmailInput" placeholder="Enter your email (e.g. name@gmail.com)" />
-
-        <div class="card-title" style="margin:16px 0 6px;">Gemini AI Key</div>
-        <p class="book-meta" style="margin-bottom:10px;">Required when online for deep textbook reasoning & autonomous learning.</p>
-        <input type="password" id="apiKeyInput" placeholder="Paste Gemini API Key here" />
-      </div>
-
-      <div class="card">
-        <div class="card-title" style="margin-bottom:6px;">MVP Evolving Memory</div>
-        <p class="book-meta" id="memoryStatsText" style="margin-bottom:12px;">0 learned facts • 0 self-evolved rules</p>
-        <button class="btn btn-dark" onclick="refreshDashboardUI()">🔄 Refresh Stats</button>
-      </div>
-    </section>
+<div class="container">
+  <!-- Top Header -->
+  <div class="topbar">
+    <span class="eyebrow">Your Study Space</span>
+    <span class="owner-badge" id="modeBadge">Guest Mode</span>
   </div>
 
-  <!-- Bottom Navigation Bar -->
-  <nav class="bottom-nav">
-    <button class="nav-item active" id="nav-home" onclick="switchTab('home')">
-      <span class="nav-icon">🏠</span>
-      <span>Home</span>
-    </button>
-    <button class="nav-item" id="nav-library" onclick="switchTab('library')">
-      <span class="nav-icon">📚</span>
-      <span>Library</span>
-    </button>
-    <button class="nav-item" id="nav-history" onclick="switchTab('history')">
-      <span class="nav-icon">🕒</span>
-      <span>History</span>
-    </button>
-    <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
-      <span class="nav-icon">⚙️</span>
-      <span>Settings</span>
-    </button>
-  </nav>
-  
+  <!-- SCREEN 1: HOME -->
+  <section id="screen-home" class="screen active">
+    <h1 class="hero-title">Study smarter.<br>Understand deeper.</h1>
+    <p class="hero-sub">Ask questions, compare textbooks, and get instant voice explanations.</p>
+
+    <!-- OWNER-ONLY DIGITAL BLUE DOT FACE + WORDS PANEL -->
+    <div id="ownerHoloConsole" class="owner-holo-card">
+      <div class="face-box">
+        <canvas id="ownerFaceCanvas" width="125" height="145"></canvas>
+      </div>
+      <div class="words-panel">
+        <div>
+          <div class="words-header">● MVP Core Voice Feed</div>
+          <div class="words-stream" id="ownerWordsStream">Ready for your command, Owner.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-num" id="statBooks">00</div>
+        <div class="stat-label">Books loaded</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-num" id="statPages">0</div>
+        <div class="stat-label">Pages available</div>
+      </div>
+    </div>
+
+    <!-- My Study Library Preview -->
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">My Study Library</span>
+        <button class="link-btn" onclick="switchTab('library')">See all →</button>
+      </div>
+      <div id="homeLibraryPreview">
+        <div class="book-row">
+          <div class="book-left">
+            <div class="book-icon">📘</div>
+            <div>
+              <div class="book-name">No textbooks loaded</div>
+              <div class="book-meta">Tap below to add PDFs</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button class="btn btn-blue" onclick="document.getElementById('pdfInput').click()">
+        ⬆️ Add Study Materials
+      </button>
+      <input type="file" id="pdfInput" accept="application/pdf" multiple style="display:none;" />
+      <p class="status" id="status">1. Load your Biology PDFs to begin.</p>
+    </div>
+
+    <!-- Ask your MVP Assistant -->
+    <div class="card">
+      <div class="card-title" style="margin-bottom:6px;">Ask your MVP Assistant</div>
+      <p style="font-size:0.84rem; color:var(--text-muted); margin-bottom:12px;">Type or speak a question about your loaded textbooks.</p>
+
+      <input type="text" id="queryInput" placeholder="Ask a Biology question..." />
+
+      <div class="chips">
+        <span class="chip" onclick="setQuickPrompt('Explain the main concepts in detail')">Explain concepts</span>
+        <span class="chip" onclick="setQuickPrompt('Compare the key processes mentioned')">Compare processes</span>
+        <span class="chip" onclick="setQuickPrompt('Summarize this topic for exam revision')">Summarize topic</span>
+      </div>
+
+      <button class="btn btn-green" id="searchBtn">✨ Ask MVP</button>
+
+      <div class="action-row">
+        <button class="btn btn-dark" id="micBtn">🎤 Voice Ask</button>
+        <button class="btn btn-red" id="stopSpeakBtn">⏹ Stop Voice</button>
+      </div>
+
+      <div id="results"></div>
+    </div>
+
+    <!-- Recent Study Activity -->
+    <div class="card" onclick="switchTab('history')" style="cursor:pointer;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="display:flex; align-items:center; gap:12px;">
+          <div class="book-icon">🕒</div>
+          <div>
+            <div class="card-title" style="font-size:0.95rem;">Recent Study Activity</div>
+            <div class="book-meta">Tap to view saved questions & answers</div>
+          </div>
+        </div>
+        <span style="color:var(--text-muted); font-size:1.2rem;">›</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 2: LIBRARY -->
+  <section id="screen-library" class="screen">
+    <h2 class="hero-title" style="font-size:1.45rem;">Study Library</h2>
+    <p class="hero-sub">Upload, manage, and inspect your saved textbooks.</p>
+
+    <div class="card">
+      <div id="fullLibraryList"></div>
+      <button class="btn btn-blue" onclick="document.getElementById('pdfInput').click()" style="margin-bottom:10px;">
+        ⬆️ Upload More PDFs
+      </button>
+      <button class="btn btn-dark" id="clearBooksBtn">
+        🗑️ Clear Saved Textbooks
+      </button>
+    </div>
+  </section>
+
+  <!-- SCREEN 3: HISTORY -->
+  <section id="screen-history" class="screen">
+    <h2 class="hero-title" style="font-size:1.45rem;">Study History</h2>
+    <p class="hero-sub">Review your previous questions, answers, and notes.</p>
+
+    <div class="card">
+      <div id="historyList"></div>
+    </div>
+  </section>
+
+  <!-- SCREEN 4: SETTINGS -->
+  <section id="screen-settings" class="screen">
+    <h2 class="hero-title" style="font-size:1.45rem;">Settings & Owner Access</h2>
+    <p class="hero-sub">Manage your identity, Gemini API key, and local storage.</p>
+
+    <div class="card">
+      <div class="card-title" style="margin-bottom:6px;">Owner Identity (Remember Me)</div>
+      <p class="book-meta" style="margin-bottom:10px;">Enter your owner email to unlock full access & holographic assistant.</p>
+      <input type="email" id="userEmailInput" placeholder="Enter your email address" />
+
+      <div class="card-title" style="margin:16px 0 6px;">Gemini API Key</div>
+      <p class="book-meta" style="margin-bottom:10px;">Required for AI explanations and textbook analysis.</p>
+      <input type="password" id="apiKeyInput" placeholder="Paste Gemini API Key (AIza...)" />
+
+      <button class="btn btn-green" id="saveSettingsBtn" style="margin-top:14px;">
+        💾 Save & Unlock Full Access
+      </button>
+    </div>
+
+    <div class="card">
+      <div class="card-title" style="margin-bottom:6px;">Storage & Memory</div>
+      <p class="book-meta" id="memoryStatsText" style="margin-bottom:12px;">Checking local IndexedDB storage...</p>
+      <button class="btn btn-dark" onclick="refreshDashboard()">
+        🔄 Refresh App State
+      </button>
+    </div>
+  </section>
+</div>
+
+<!-- Bottom Navigation Bar -->
+<nav class="bottom-nav">
+  <button class="nav-item active" id="nav-home" onclick="switchTab('home')">
+    <span class="nav-icon">🏠</span>
+    <span>Home</span>
+  </button>
+  <button class="nav-item" id="nav-library" onclick="switchTab('library')">
+    <span class="nav-icon">📚</span>
+    <span>Library</span>
+  </button>
+  <button class="nav-item" id="nav-history" onclick="switchTab('history')">
+    <span class="nav-icon">🕒</span>
+    <span>History</span>
+  </button>
+  <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
+    <span class="nav-icon">⚙️</span>
+    <span>Settings</span>
+  </button>
+</nav>
+
 <script>
   window.onerror = function(msg, url, line) {
     alert("Error on line " + line + ": " + msg);
   };
 </script>
-  <script src="app.js"></script>
-  <script>
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(console.error);
-    }
-  </script>
+<script src="app.js"></script>
+<script>
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(err => console.warn("SW error:", err));
+  }
+</script>
 </body>
 </html>
