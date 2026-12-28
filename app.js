@@ -242,7 +242,7 @@ window.copyHistoryItem = (id) => {
   }
 };
 
-document.getElementById("exportBtn").addEventListener("click", () => {
+document.getElementById("exportBtn")?.addEventListener("click", () => {
   const history = getHistory();
   if (!history.length) {
     statusEl.textContent = "Nothing to download yet.";
