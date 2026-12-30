@@ -1314,3 +1314,223 @@ setTimeout(() => {
   initBlueDotFace();
   refreshDashboardUI();
 }, 400);
+/* =========================================================
+   CROSS-DEVICE REMOTE & FILE BRIDGE (SUPABASE + MACRODROID)
+   ========================================================= */
+const SUPABASE_URL = 'https://sqcoqnftuyafjxkfwqpu.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_lFyvJ-I_wnN_IFPFKgd-lg_0tr4LUNo';
+const mvpSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const OWNER_EMAIL = 'mukoseferdinand2@gmail.com';
+const LOCAL_MACRODROID_HOOK = 'https://trigger.macrodroid.com/d27e465f-8c94-4ed2-8b74-edfabaf68a7a/MVP';
+
+// Helper to verify you are logged in as Owner on this device
+function isMvpOwner() {
+  const savedEmail = (localStorage.getItem('mvp_owner_email') || localStorage.getItem('ownerEmail') || '').trim().toLowerCase();
+  return savedEmail === OWNER_EMAIL;
+}
+
+// Set or get this device's unique name (e.g., 'Primary_Phone' vs 'Second_Phone')
+function getThisDeviceName() {
+  let name = localStorage.getItem('mvp_device_name');
+  if (!name) {
+    name = 'Device_' + Math.floor(1000 + Math.random() * 9000);
+    localStorage.setItem('mvp_device_name', name);
+  }
+  return name;
+}
+
+function setThisDeviceName(newName) {
+  localStorage.setItem('mvp_device_name', newName.trim());
+  console.log('This device is now registered as:', newName.trim());
+}
+
+// 1. TARGET DEVICE LISTENER: Waits for commands or file requests sent to THIS phone
+function startRemoteDeviceBridge() {
+  if (!isMvpOwner()) return;
+  const myDevice = getThisDeviceName();
+
+  // Listen for incoming file listing or file copy requests
+  mvpSupabase
+    .channel('mvp-files-bridge')
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'mvp_file_transfers',
+        filter: `target_device=eq.${myDevice}`
+      },
+      async (payload) => {
+        const req = payload.new;
+        if (req.owner_email !== OWNER_EMAIL) return;
+
+        const hookUrl = `${LOCAL_MACRODROID_HOOK}?action=${encodeURIComponent(req.action)}&path=${encodeURIComponent(req.file_path)}&transfer_id=${encodeURIComponent(req.id)}`;
+        fetch(hookUrl).catch(err => console.error('MacroDroid file trigger error:', err));
+      }
+    )
+    .subscribe();
+
+  // Listen for incoming remote device commands (flashlight, open_app, ui_read, etc.)
+  mvpSupabase
+    .channel('mvp-commands-bridge')
+    .on(
+      'postgres_changes',
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'mvp_remote_commands',
+        filter: `target_device=eq.${myDevice}`
+      },
+      async (payload) => {
+        const cmd = payload.new;
+        if (cmd.owner_email !== OWNER_EMAIL) return;
+
+        const hookUrl = `${LOCAL_MACRODROID_HOOK}?cmd=${encodeURIComponent(cmd.command)}`;
+        await fetch(hookUrl).catch(() => {});
+
+        await mvpSupabase
+          .from('mvp_remote_commands')
+          .update({ status: 'executed' })
+          .eq('id', cmd.id);
+      }
+    )
+    .subscribe();
+}
+
+// 2. CONTROLLER FUNCTION: Request folder listing or copy a file from another device
+async function requestRemoteFile(targetDevice, action, filePath) {
+  if (!isMvpOwner()) {
+    alert('Owner email verification required.');
+    return;
+  }
+
+  const { data, error } = await mvpSupabase
+    .from('mvp_file_transfers')
+    .insert([{
+      owner_email: OWNER_EMAIL,
+      target_device: targetDevice,
+      action: action,       // 'list_dir' or 'fetch_file'
+      file_path: filePath   // e.g. '/storage/emulated/0/Download'
+    }])
+    .select()
+    .single();
+
+  if (error) {
+    console.error('Remote file request failed:', error);
+    alert('Error sending request: ' + error.message);
+    return;
+  }
+
+  // Wait for the other phone to finish uploading
+  const sub = mvpSupabase
+    .channel(`transfer-${data.id}`)
+    .on(
+      'postgres_changes',
+      {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'mvp_file_transfers',
+        filter: `id=eq.${data.id}`
+      },
+      async (update) => {
+        const row = update.new;
+        if (row.status === 'ready') {
+          if (row.action === 'list_dir') {
+            alert(`Files on ${targetDevice} (${row.file_path}):\n\n${JSON.stringify(row.dir_listing, null, 2)}`);
+          } else if (row.action === 'fetch_file' && row.storage_url) {
+            const { data: signed } = await mvpSupabase.storage
+              .from('mvp-device-files')
+              .createSignedUrl(row.storage_url, 120);
+
+            if (signed?.signedUrl) {
+              window.open(signed.signedUrl, '_blank');
+            }
+          }
+          mvpSupabase.removeChannel(sub);
+        }
+      }
+    )
+    .subscribe();
+}
+
+// Auto-start the bridge when the app finishes loading
+window.addEventListener('load', startRemoteDeviceBridge);
+/* =========================================================
+   REMOTE FILE BROWSER UI WIRING
+   ========================================================= */
+function initRemoteFilesUI() {
+  const modal = document.getElementById('remoteFilesModal');
+  const myNameInput = document.getElementById('myDeviceNameInput');
+  const targetInput = document.getElementById('targetDeviceInput');
+  const pathInput = document.getElementById('remotePathInput');
+  const statusEl = document.getElementById('remoteFilesStatus');
+  const listEl = document.getElementById('remoteFilesList');
+
+  if (!modal) return;
+
+  document.getElementById('openRemoteFilesBtn')?.addEventListener('click', () => {
+    myNameInput.value = getThisDeviceName();
+    modal.style.display = 'block';
+  });
+
+  document.getElementById('closeRemoteFilesBtn')?.addEventListener('click', () => {
+    modal.style.display = 'none';
+  });
+
+  document.getElementById('saveDeviceNameBtn')?.addEventListener('click', () => {
+    if (!myNameInput.value.trim()) return;
+    setThisDeviceName(myNameInput.value);
+    statusEl.textContent = `Saved! Reloading bridge as "${myNameInput.value.trim()}"...`;
+    startRemoteDeviceBridge();
+  });
+
+  // List Folder on Target Device
+  document.getElementById('listRemoteDirBtn')?.addEventListener('click', async () => {
+    const target = targetInput.value.trim();
+    const folderPath = pathInput.value.trim();
+    if (!target || !folderPath) return alert('Enter target device name and folder path.');
+
+    statusEl.textContent = `Requesting folder list from ${target}...`;
+    listEl.innerHTML = '';
+
+    const { data, error } = await mvpSupabase
+      .from('mvp_file_transfers')
+      .insert([{ owner_email: OWNER_EMAIL, target_device: target, action: 'list_dir', file_path: folderPath }])
+      .select()
+      .single();
+
+    if (error) return (statusEl.textContent = 'Error: ' + error.message);
+
+    const sub = mvpSupabase
+      .channel(`dir-${data.id}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'mvp_file_transfers', filter: `id=eq.${data.id}` }, (update) => {
+        const row = update.new;
+        if (row.status === 'ready') {
+          statusEl.textContent = `Contents of ${row.file_path}:`;
+          const raw = typeof row.dir_listing === 'string' ? row.dir_listing : JSON.stringify(row.dir_listing);
+          const items = raw.replace(/[\[\]"]/g, '').split(',').map(s => s.trim()).filter(Boolean);
+
+          listEl.innerHTML = items.map(item => `
+            <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.06); padding:8px 10px; border-radius:8px; font-size:0.82rem;">
+              <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:72%;">${item}</span>
+              <button onclick="requestRemoteFile('${target}', 'fetch_file', '${folderPath.replace(/\/$/, '')}/${item}')" style="background:#00f0ff; color:#020610; border:none; border-radius:6px; padding:4px 8px; font-weight:700;">Copy</button>
+            </div>
+          `).join('');
+          mvpSupabase.removeChannel(sub);
+        }
+      })
+      .subscribe();
+  });
+
+  // Copy Direct File Path
+  document.getElementById('copyRemoteFileBtn')?.addEventListener('click', () => {
+    const target = targetInput.value.trim();
+    const fullPath = pathInput.value.trim();
+    if (!target || !fullPath) return alert('Enter target device name and full file path.');
+    statusEl.textContent = `Copying ${fullPath} from ${target}...`;
+    requestRemoteFile(target, 'fetch_file', fullPath);
+  });
+}
+
+window.addEventListener('load', initRemoteFilesUI);

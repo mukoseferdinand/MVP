@@ -486,6 +486,47 @@
     alert("Error on line " + line + ": " + msg);
   };
 </script>
+  <!-- Floating Button to Open Remote Device & File Browser -->
+<button id="openRemoteFilesBtn" style="position:fixed; top:14px; right:14px; z-index:999; background:rgba(0,240,255,0.18); border:1px solid #00f0ff; color:#e6f7ff; padding:8px 12px; border-radius:12px; font-size:0.8rem; backdrop-filter:blur(8px);">
+  📁 Remote Files
+</button>
+
+<!-- Slide-Up Remote File Browser Panel -->
+<div id="remoteFilesModal" style="display:none; position:fixed; inset:0; background:rgba(2,6,16,0.85); backdrop-filter:blur(8px); z-index:1000; padding:18px; overflow-y:auto; color:#e6f7ff; font-family:system-ui,sans-serif;">
+  <div style="max-width:480px; margin:20px auto; background:#0b1628; border:1px solid #00f0ff; border-radius:20px; padding:18px; display:flex; flex-direction:column; gap:12px;">
+    
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong style="color:#00f0ff; font-size:1rem;">📡 Cross-Device File Access</strong>
+      <button id="closeRemoteFilesBtn" style="background:none; border:1px solid rgba(255,255,255,0.2); color:#fff; border-radius:8px; padding:4px 10px;">✕</button>
+    </div>
+
+    <!-- This Phone's Name -->
+    <div style="background:rgba(255,255,255,0.05); padding:10px; border-radius:12px;">
+      <label style="font-size:0.75rem; opacity:0.8;">THIS DEVICE NAME (Save unique name per phone):</label>
+      <div style="display:flex; gap:8px; margin-top:6px;">
+        <input id="myDeviceNameInput" type="text" placeholder="e.g. Phone_1" style="flex:1; padding:8px; border-radius:8px; border:1px solid rgba(0,240,255,0.3); background:#050c18; color:#fff;" />
+        <button id="saveDeviceNameBtn" style="background:#00f0ff; color:#020610; border:none; border-radius:8px; padding:8px 12px; font-weight:700;">Save</button>
+      </div>
+    </div>
+
+    <!-- Target Device & Folder Path -->
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      <label style="font-size:0.75rem; opacity:0.8;">TARGET DEVICE & FOLDER PATH:</label>
+      <input id="targetDeviceInput" type="text" placeholder="Target Device Name (e.g. Phone_2)" style="padding:10px; border-radius:8px; border:1px solid rgba(0,240,255,0.3); background:#050c18; color:#fff;" />
+      <input id="remotePathInput" type="text" value="/storage/emulated/0/Download" style="padding:10px; border-radius:8px; border:1px solid rgba(0,240,255,0.3); background:#050c18; color:#fff;" />
+      
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button id="listRemoteDirBtn" style="background:rgba(0,240,255,0.2); border:1px solid #00f0ff; color:#e6f7ff; padding:10px; border-radius:10px; font-weight:600;">📂 List Folder</button>
+        <button id="copyRemoteFileBtn" style="background:#00f0ff; color:#020610; border:none; padding:10px; border-radius:10px; font-weight:700;">📥 Copy Exact File</button>
+      </div>
+    </div>
+
+    <!-- Folder Results List -->
+    <div id="remoteFilesStatus" style="font-size:0.8rem; color:#00f0ff;">Ready.</div>
+    <div id="remoteFilesList" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
+  </div>
+</div>
+  <script src="https://jsdelivr.net"></script>
 <script src="app.js"></script>
 <script>
   if ("serviceWorker" in navigator) {
