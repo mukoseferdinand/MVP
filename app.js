@@ -764,7 +764,7 @@ if (SpeechRecognition) {
 // ==========================================
 // 9. Multi-Screen UI & Dashboard Sync
 // ==========================================
-function switchTab(tabName) {
+window.switchTab = function(tabName) {
   document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
   document.querySelectorAll(".nav-item").forEach((n) => n.classList.remove("active"));
   const targetScreen = document.getElementById("screen-" + tabName);
@@ -773,7 +773,6 @@ function switchTab(tabName) {
   if (targetNav) targetNav.classList.add("active");
   refreshDashboardUI();
 }
-window.switchTab = switchTab;
 
 function setQuickPrompt(prefix) {
   if (!queryInput) return;
@@ -860,194 +859,291 @@ function initBlueDotFace() {
   if (faceAnimationStarted) return;
   const canvas = document.getElementById("ownerFaceCanvas");
   if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+if (typeof THREE === "undefined") {
+  setTimeout(initBlueDotFace, 200);
+  return;
+}
 
   faceAnimationStarted = true;
 
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.getBoundingClientRect();
-  const w = rect.width || canvas.width || 160;
-  const h = rect.height || canvas.height || 180;
-  canvas.width = w * dpr;
-  canvas.height = h * dpr;
-  ctx.scale(dpr, dpr);
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 
-  const cx = w / 2;
-  const cy = h * 0.43;
-  const scaleBase = Math.min(w, h) * 0.30;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
+  camera.position.set(0, 0.15, 4.3);
 
-  const points = [];
+  const holoUniforms = {
+    uTime: { value: 0 },
+    uSpeaking: { value: 0 },
+    uColorCore: { value: new THREE.Color(0x0284c7) },
+    uColorRim: { value: new THREE.Color(0x7dd3fc) }
+  };
 
-  // 1. Sculpted 3D Head, Cheekbones & Jawline
-  const latSteps = 26;
-  const lonSteps = 34;
-  for (let i = 0; i <= latSteps; i++) {
-    const v = i / latSteps;
-    const phi = v * Math.PI;
-    for (let j = 0; j < lonSteps; j++) {
-      const u = j / lonSteps;
-      const theta = u * Math.PI * 2;
+  const holoMaterial = new THREE.ShaderMaterial({
+    uniforms: holoUniforms,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    vertexShader: `
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      varying vec3 vWorldPos;
+      uniform float uTime;
+      uniform float uSpeaking;
 
-      const jawTaper = v > 0.5 ? 1 - (v - 0.5) * 0.62 : 0.92 + v * 0.16;
-      const rx = Math.sin(phi) * Math.sin(theta) * 0.78 * jawTaper;
-      const ry = -Math.cos(phi) * 1.05;
-      let rz = Math.sin(phi) * Math.cos(theta) * 0.85 * jawTaper;
-
-      if (Math.cos(theta) > 0.4 && v > 0.35 && v < 0.78) {
-        const frontness = Math.cos(theta);
-        if (Math.abs(Math.sin(theta)) < 0.22 && v > 0.42 && v < 0.66) {
-          rz += 0.14 * Math.sin(((v - 0.42) / 0.24) * Math.PI);
+      void main() {
+        vec3 pos = position;
+        if (pos.y < 0.05 && pos.y > -0.55 && pos.z > 0.1) {
+          pos.y -= uSpeaking * 0.045 * smoothstep(0.05, -0.35, pos.y);
         }
-        if (Math.abs(Math.sin(theta)) > 0.25 && v > 0.45 && v < 0.65) {
-          rz += 0.06 * frontness;
-        }
+        float glitch = sin(uTime * 18.0 + pos.y * 22.0) * step(0.985, sin(uTime * 3.7));
+        pos.x += glitch * 0.025;
+
+        vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+        vWorldPos = worldPos.xyz;
+        vNormal = normalize(normalMatrix * normal);
+        vec4 mvPos = viewMatrix * worldPos;
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
       }
-      points.push({ x: rx, y: ry, z: rz, type: "face" });
-    }
-  }
+    `,
+    fragmentShader: `
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      varying vec3 vWorldPos;
+      uniform float uTime;
+      uniform float uSpeaking;
+      uniform vec3 uColorCore;
+      uniform vec3 uColorRim;
 
-  // 2. Glowing Eyes & Pupils
-  for (const ex of [-0.28, 0.28]) {
-    for (let a = 0; a < 12; a++) {
-      const ang = (a / 12) * Math.PI * 2;
-      points.push({
-        x: ex + Math.cos(ang) * 0.11,
-        y: -0.06 + Math.sin(ang) * 0.045,
-        z: 0.78,
-        type: "eye"
-      });
-    }
-    points.push({ x: ex, y: -0.06, z: 0.81, type: "pupil" });
-  }
+      void main() {
+        vec3 n = normalize(vNormal);
+        vec3 v = normalize(vViewDir);
+        float fresnel = pow(1.0 - abs(dot(n, v)), 2.2);
 
-  // 3. Speaking Lips
-  for (let m = -8; m <= 8; m++) {
-    const mx = (m / 8) * 0.22;
-    const arch = Math.cos((m / 8) * (Math.PI / 2));
-    points.push({ x: mx, y: 0.42 - arch * 0.03, z: 0.76 * arch + 0.1, type: "upperLip" });
-    points.push({ x: mx, y: 0.45 + arch * 0.03, z: 0.75 * arch + 0.1, type: "lowerLip" });
-  }
+        float fineScan = 0.72 + 0.28 * sin(vWorldPos.y * 95.0 - uTime * 6.0);
+        float sweepBand = smoothstep(0.85, 1.0, sin(vWorldPos.y * 3.2 - uTime * 2.4));
+        float baseFade = smoothstep(-1.18, -0.78, vWorldPos.y);
 
-  // 4. Long Front-Framing Braids & Side Strands
-  const braids = [
-    { x: -0.44, z: 0.62, len: 1.85 },
-    { x: -0.32, z: 0.70, len: 1.95 },
-    { x:  0.34, z: 0.68, len: 1.95 },
-    { x:  0.46, z: 0.60, len: 1.80 },
-    { x: -0.68, z: -0.15, len: 1.65 },
-    { x:  0.68, z: -0.15, len: 1.65 }
-  ];
-  for (const b of braids) {
-    const segments = 24;
-    for (let s = 0; s <= segments; s++) {
-      const t = s / segments;
-      const by = -0.78 + t * (0.78 + b.len);
-      const sway = Math.sin(t * 9) * 0.025;
-      points.push({ x: b.x + sway, y: by, z: b.z - t * 0.08, type: "braid", t });
-    }
-  }
+        vec3 col = mix(uColorCore, uColorRim, fresnel + sweepBand * 0.45 + uSpeaking * 0.25);
+        float alpha = (0.18 + fresnel * 0.78 + sweepBand * 0.22) * fineScan * baseFade;
 
-  // 5. Holographic Neck & Shoulders
-  for (let s = -14; s <= 14; s++) {
-    const nx = (s / 14) * 1.35;
-    const shoulderDrop = Math.pow(Math.abs(s / 14), 1.6) * 0.45;
-    points.push({ x: nx, y: 1.25 + shoulderDrop, z: 0.15 - Math.abs(s / 14) * 0.2, type: "shoulder" });
-  }
-
-  let rotY = 0;
-  let rotX = 0.05;
-  let targetY = 0;
-  let targetX = 0.05;
-  let tick = 0;
-
-  canvas.addEventListener("pointermove", (e) => {
-    const b = canvas.getBoundingClientRect();
-    targetY = ((e.clientX - b.left) / b.width - 0.5) * 1.1;
-    targetX = ((e.clientY - b.top) / b.height - 0.5) * 0.6;
+        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
+      }
+    `
   });
 
-  function renderFace() {
-    tick += 0.05;
-    ctx.clearRect(0, 0, w, h);
+  const bustGroup = new THREE.Group();
+  scene.add(bustGroup);
 
-    // Radial holographic glow
-    const grad = ctx.createRadialGradient(cx, cy, 6, cx, cy, scaleBase * 1.5);
-    grad.addColorStop(0, "rgba(56, 189, 248, 0.22)");
-    grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+  const gauss = (d, s) => Math.exp(-(d * d) / (2 * s * s));
 
-    const idleY = Math.sin(tick * 0.45) * 0.22;
-    rotY += (targetY + idleY - rotY) * 0.07;
-    rotX += (targetX - rotX) * 0.07;
+  const headGeo = new THREE.SphereGeometry(1, 96, 96);
+  const posAttr = headGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    let x = posAttr.getX(i);
+    let y = posAttr.getY(i);
+    let z = posAttr.getZ(i);
 
-    const mouthOpen = isMvpSpeaking ? (Math.sin(tick * 7) * 0.5 + 0.5) * 0.08 : 0.008;
-    const blink = Math.sin(tick * 0.7) > 0.97 ? 0.15 : 1;
-
-    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
-    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-    const fov = 3.2;
-
-    const projected = points.map((p) => {
-      let py = p.y;
-      if (p.type === "lowerLip") py += mouthOpen;
-      if (p.type === "eye") py = -0.06 + (p.y + 0.06) * blink;
-
-      let px = p.x;
-      if (p.type === "braid") px += Math.sin(tick * 1.4 + p.t * 4) * 0.015 * p.t;
-
-      const x1 = px * cosY - p.z * sinY;
-      const z1 = p.z * cosY + px * sinY;
-      const y2 = py * cosX - z1 * sinX;
-      const z2 = z1 * cosX + py * sinX;
-
-      const persp = fov / (fov + 1.5 - z2);
-      return {
-        sx: cx + x1 * scaleBase * persp,
-        sy: cy + y2 * scaleBase * persp,
-        z: z2,
-        persp,
-        type: p.type
-      };
-    });
-
-    projected.sort((a, b) => a.z - b.z);
-
-    // Base holographic projection ring
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + scaleBase * 1.72, scaleBase * 1.15, scaleBase * 0.22, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
-    ctx.lineWidth = 1.3;
-    ctx.stroke();
-
-    for (const pt of projected) {
-      const alpha = Math.max(0.14, Math.min(1, (pt.z + 1.1) / 1.9));
-      let size = 1.45 * pt.persp;
-      let color = `rgba(56, 215, 255, ${alpha.toFixed(2)})`;
-
-      if (pt.type === "eye" || pt.type === "pupil") {
-        size = 2.0 * pt.persp;
-        color = `rgba(186, 243, 255, ${Math.min(1, alpha + 0.25).toFixed(2)})`;
-      } else if (pt.type === "upperLip" || pt.type === "lowerLip") {
-        size = 1.75 * pt.persp;
-        color = `rgba(96, 230, 255, ${Math.min(1, alpha + 0.15).toFixed(2)})`;
-      } else if (pt.type === "braid") {
-        size = 1.65 * pt.persp;
-        color = `rgba(14, 165, 233, ${alpha.toFixed(2)})`;
-      }
-
-      ctx.beginPath();
-      ctx.arc(pt.sx, pt.sy, size, 0, Math.PI * 2);
-      ctx.fillStyle = color;
-      ctx.fill();
+    const v = 1 - (y + 1) * 0.5;
+    let widthScale = 0.70;
+    if (v > 0.48) {
+      const t = (v - 0.48) / 0.52;
+      widthScale *= (1 - Math.pow(t, 1.5) * 0.46);
+    } else {
+      widthScale *= (0.88 + (v / 0.48) * 0.12);
     }
 
-    requestAnimationFrame(renderFace);
+    x *= widthScale;
+    y *= 0.94;
+    z *= 0.78 * (v > 0.55 ? 1 - (v - 0.55) * 0.34 : 1);
+
+    if (z > 0) {
+      const front = Math.pow(Math.max(0, z / 0.78), 1.2);
+      const sx = x / widthScale;
+      const brow = gauss(v - 0.41, 0.04) * gauss(sx, 0.45);
+      const eyeSocket = gauss(Math.abs(sx) - 0.34, 0.11) * gauss(v - 0.47, 0.05);
+      const noseBridge = gauss(sx, 0.075) * gauss(v - 0.53, 0.075);
+      const noseTip = gauss(sx, 0.065) * gauss(v - 0.60, 0.03);
+      const nostrils = gauss(Math.abs(sx) - 0.11, 0.04) * gauss(v - 0.61, 0.022);
+      const cheek = gauss(Math.abs(sx) - 0.42, 0.14) * gauss(v - 0.56, 0.065);
+      const upperLip = gauss(sx, 0.16) * gauss(v - 0.69, 0.022);
+      const lowerLip = gauss(sx, 0.14) * gauss(v - 0.73, 0.024);
+      const chin = gauss(sx, 0.16) * gauss(v - 0.86, 0.055);
+
+      z += (0.045 * brow - 0.10 * eyeSocket + 0.14 * noseBridge + 0.13 * noseTip +
+            0.05 * nostrils + 0.055 * cheek + 0.075 * upperLip + 0.07 * lowerLip + 0.065 * chin) * front;
+    }
+
+    posAttr.setXYZ(i, x, y + 0.25, z);
+  }
+  headGeo.computeVertexNormals();
+  bustGroup.add(new THREE.Mesh(headGeo, holoMaterial));
+
+  const wireMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.055
+  });
+  bustGroup.add(new THREE.Mesh(headGeo, wireMat));
+  const eyeMat = new THREE.MeshBasicMaterial({
+    color: 0xe0f2fe,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending
+  });
+  for (const side of [-1, 1]) {
+    const eyeGeo = new THREE.SphereGeometry(0.068, 20, 14);
+    eyeGeo.scale(1.35, 0.52, 0.6);
+    const eye = new THREE.Mesh(eyeGeo, eyeMat);
+    eye.position.set(side * 0.22, 0.29, 0.64);
+    bustGroup.add(eye);
   }
 
-  renderFace();
+  const braidCoords = [
+    [-0.16, -0.52, 0.36, 0.34], [-0.26, -0.62, 0.20, 0.16], [-0.32, -0.68, 0.02, -0.04], [-0.30, -0.64, -0.18, -0.24],
+    [ 0.16,  0.52, 0.36, 0.34], [ 0.26,  0.62, 0.20, 0.16], [ 0.32,  0.68, 0.02, -0.04], [ 0.30,  0.64, -0.18, -0.24]
+  ];
+  for (const [x0, x1, z0, z1] of braidCoords) {
+    const pts = [];
+    for (let s = 0; s <= 18; s++) {
+      const t = s / 18;
+      const arch = Math.sin(Math.min(1, t * 2.1) * (Math.PI / 2));
+      pts.push(new THREE.Vector3(
+        x0 + (x1 - x0) * arch + Math.sin(t * 16) * 0.015,
+        1.15 - t * 1.98,
+        z0 + (z1 - z0) * arch
+      ));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.032, 8, false);
+    bustGroup.add(new THREE.Mesh(tubeGeo, holoMaterial));
+  }
+
+  const bustGeo = new THREE.CylinderGeometry(0.28, 1.18, 0.72, 64, 24, true);
+  const bPos = bustGeo.attributes.position;
+  for (let i = 0; i < bPos.count; i++) {
+    const bx = bPos.getX(i);
+    const by = bPos.getY(i);
+    const bz = bPos.getZ(i);
+    const t = 1 - (by + 0.36) / 0.72;
+    const curve = Math.pow(t, 1.65);
+    const nx = bx * (0.30 + curve * 1.05) / (0.28 + t * 0.90);
+    const nz = bz * (0.28 + curve * 0.42) / (0.28 + t * 0.90);
+    bPos.setXYZ(i, nx, by - 0.78, nz);
+  }
+  bustGeo.computeVertexNormals();
+  bustGroup.add(new THREE.Mesh(bustGeo, holoMaterial));
+
+  const ringGroup = new THREE.Group();
+  ringGroup.position.y = -1.14;
+  scene.add(ringGroup);
+
+  for (let r = 0; r < 3; r++) {
+    const ringGeo = new THREE.RingGeometry(1.12 + r * 0.18, 1.15 + r * 0.18, 72);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.72 - r * 0.22,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.position.y = -r * 0.02;
+    ringGroup.add(ring);
+  }
+
+  const coneGeo = new THREE.CylinderGeometry(1.48, 1.12, 2.35, 48, 1, true);
+  const coneMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    vertexShader: `
+      varying float vH;
+      void main() {
+        vH = (position.y + 1.175) / 2.35;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying float vH;
+      void main() {
+        float alpha = (1.0 - vH) * (1.0 - vH) * 0.18;
+        gl_FragColor = vec4(0.22, 0.74, 0.97, alpha);
+      }
+    `
+  });
+  const cone = new THREE.Mesh(coneGeo, coneMat);
+  cone.position.y = 0.03;
+  scene.add(cone);
+
+  const dustCount = 140;
+  const dustPos = new Float32Array(dustCount * 3);
+  for (let i = 0; i < dustCount; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const rad = 0.3 + Math.random() * 1.1;
+    dustPos[i * 3] = Math.cos(ang) * rad;
+    dustPos[i * 3 + 1] = -1.1 + Math.random() * 2.3;
+    dustPos[i * 3 + 2] = Math.sin(ang) * rad;
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+  const dustMat = new THREE.PointsMaterial({
+    color: 0x7dd3fc,
+    size: 0.025,
+    transparent: true,
+    opacity: 0.65,
+    blending: THREE.AdditiveBlending
+  });
+  const dustPoints = new THREE.Points(dustGeo, dustMat);
+  scene.add(dustPoints);
+
+  let targetY = 0, targetX = 0.04;
+  canvas.addEventListener("pointermove", (e) => {
+    const b = canvas.getBoundingClientRect();
+    targetY = ((e.clientX - b.left) / b.width - 0.5) * 0.95;
+    targetX = ((e.clientY - b.top) / b.height - 0.5) * 0.4;
+  });
+
+  let lastW = 0, lastH = 0;
+  const clock = new THREE.Clock();
+
+  function animateWebGL() {
+    requestAnimationFrame(animateWebGL);
+
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return;
+
+    if (w !== lastW || h !== lastH) {
+      lastW = w;
+      lastH = h;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+    }
+
+    const t = clock.getElapsedTime();
+    holoUniforms.uTime.value = t;
+    const speakTarget = isMvpSpeaking ? (Math.sin(t * 16.0) * 0.5 + 0.5) : 0;
+    holoUniforms.uSpeaking.value += (speakTarget - holoUniforms.uSpeaking.value) * 0.25;
+
+    const idleY = Math.sin(t * 0.7) * 0.18;
+    bustGroup.rotation.y += (targetY + idleY - bustGroup.rotation.y) * 0.07;
+    bustGroup.rotation.x += (targetX - bustGroup.rotation.x) * 0.07;
+    dustPoints.rotation.y = t * 0.18;
+
+    renderer.render(scene, camera);
+  }
+
+  animateWebGL();
 }
+
 // ==========================================
 // Visual Diagram / Screenshot Scanner (Gemini Vision)
 // ==========================================
@@ -1319,7 +1415,7 @@ setTimeout(() => {
    ========================================================= */
 const SUPABASE_URL = 'https://sqcoqnftuyafjxkfwqpu.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_lFyvJ-I_wnN_IFPFKgd-lg_0tr4LUNo';
-const mvpSupabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const mvpSupabase = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 const OWNER_EMAIL = 'mukoseferdinand2@gmail.com';
 const LOCAL_MACRODROID_HOOK = 'https://trigger.macrodroid.com/d27e465f-8c94-4ed2-8b74-edfabaf68a7a/MVP';
@@ -1348,6 +1444,7 @@ function setThisDeviceName(newName) {
 // 1. TARGET DEVICE LISTENER: Waits for commands or file requests sent to THIS phone
 function startRemoteDeviceBridge() {
   if (!isMvpOwner()) return;
+  if (!mvpSupabase)return;
   const myDevice = getThisDeviceName();
 
   // Listen for incoming file listing or file copy requests
