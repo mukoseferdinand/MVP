@@ -2,10 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MVP - AI Voice & Biology Assistant</title>
   <link rel="manifest" href="./manifest.json" />
-        <script>
+  <script>
+    window.addEventListener('error', function(e) {
+      const file = e.filename ? e.filename.split('/').pop() : 'inline';
+      alert(`FILE: ${file}\nLINE: ${e.lineno}\nERROR: ${e.message}`);
+    });
+  </script>
+  <script>
     (function() {
       var h = "cdnjs." + "cloudflare.com";
       var p = "/ajax/libs/pdf.js/3.11.174";
@@ -524,12 +530,45 @@
     <div id="remoteFilesList" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
   </div>
 </div>
-  <script src="https://jsdelivr.net"></script>
-<script src="app.js"></script>
-<script>
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(err => console.warn("SW error:", err));
-  }
-</script>
+
+        <script>
+    // Guaranteed Core UI & Navigation Controller
+    window.switchTab = function(tabName) {
+      document.querySelectorAll(".screen").forEach(function(s) {
+        s.classList.remove("active");
+        s.style.display = "none";
+      });
+      document.querySelectorAll(".nav-item").forEach(function(n) {
+        n.classList.remove("active");
+      });
+      var targetScreen = document.getElementById("screen-" + tabName);
+      var targetNav = document.getElementById("nav-" + tabName);
+      if (targetScreen) {
+        targetScreen.classList.add("active");
+        targetScreen.style.display = "block";
+      }
+      if (targetNav) {
+        targetNav.classList.add("active");
+      }
+      if (typeof refreshDashboardUI === "function") {
+        refreshDashboardUI();
+      }
+    };
+
+    window.setQuickPrompt = function(prefix) {
+      var queryInput = document.getElementById("queryInput");
+      if (!queryInput) return;
+      var topic = queryInput.value.trim();
+      var fullPrompt = topic && !topic.toLowerCase().startsWith(prefix.toLowerCase())
+        ? prefix + " " + topic
+        : (topic || prefix + " ");
+      queryInput.value = fullPrompt;
+      queryInput.focus();
+      if (topic && typeof handleQuery === "function") {
+        handleQuery(fullPrompt);
+      }
+    };
+  </script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
