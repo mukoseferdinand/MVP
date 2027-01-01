@@ -196,6 +196,10 @@ function speak(text) {
   utterance.onerror = () => { isMvpSpeaking = false; };
 
   window.speechSynthesis.speak(utterance);
+    if (window.mvpTalkingHead && cleanText) {
+    window.mvpTalkingHead.speakText(cleanText);
+  }
+
 
   const checkDone = setInterval(() => {
     if (!window.speechSynthesis.speaking) {
@@ -210,6 +214,7 @@ document.getElementById("stopSpeakBtn")?.addEventListener("click", () => {
     window.speechSynthesis.cancel();
   }
   isMvpSpeaking = false;
+    if (window.mvpTalkingHead) window.mvpTalkingHead.stopSpeaking();
   if (statusEl) statusEl.textContent = "Voice playback stopped.";
 });
 
@@ -857,292 +862,41 @@ window.refreshDashboardUI = refreshDashboardUI;
 // ==========================================
 function initBlueDotFace() {
   if (faceAnimationStarted) return;
-  const canvas = document.getElementById("ownerFaceCanvas");
-  if (!canvas) return;
-if (typeof THREE === "undefined") {
-  setTimeout(initBlueDotFace, 200);
-  return;
-}
+  const faceBox = document.getElementById("ownerFaceBox");
+  const holoImg = document.getElementById("ownerHoloImg");
+  if (!faceBox || !holoImg) return;
 
   faceAnimationStarted = true;
 
-  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
-  camera.position.set(0, 0.15, 4.3);
-
-  const holoUniforms = {
-    uTime: { value: 0 },
-    uSpeaking: { value: 0 },
-    uColorCore: { value: new THREE.Color(0x0284c7) },
-    uColorRim: { value: new THREE.Color(0x7dd3fc) }
-  };
-
-  const holoMaterial = new THREE.ShaderMaterial({
-    uniforms: holoUniforms,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    vertexShader: `
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
-      varying vec3 vWorldPos;
-      uniform float uTime;
-      uniform float uSpeaking;
-
-      void main() {
-        vec3 pos = position;
-        if (pos.y < 0.05 && pos.y > -0.55 && pos.z > 0.1) {
-          pos.y -= uSpeaking * 0.045 * smoothstep(0.05, -0.35, pos.y);
-        }
-        float glitch = sin(uTime * 18.0 + pos.y * 22.0) * step(0.985, sin(uTime * 3.7));
-        pos.x += glitch * 0.025;
-
-        vec4 worldPos = modelMatrix * vec4(pos, 1.0);
-        vWorldPos = worldPos.xyz;
-        vNormal = normalize(normalMatrix * normal);
-        vec4 mvPos = viewMatrix * worldPos;
-        vViewDir = normalize(-mvPos.xyz);
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vNormal;
-      varying vec3 vViewDir;
-      varying vec3 vWorldPos;
-      uniform float uTime;
-      uniform float uSpeaking;
-      uniform vec3 uColorCore;
-      uniform vec3 uColorRim;
-
-      void main() {
-        vec3 n = normalize(vNormal);
-        vec3 v = normalize(vViewDir);
-        float fresnel = pow(1.0 - abs(dot(n, v)), 2.2);
-
-        float fineScan = 0.72 + 0.28 * sin(vWorldPos.y * 95.0 - uTime * 6.0);
-        float sweepBand = smoothstep(0.85, 1.0, sin(vWorldPos.y * 3.2 - uTime * 2.4));
-        float baseFade = smoothstep(-1.18, -0.78, vWorldPos.y);
-
-        vec3 col = mix(uColorCore, uColorRim, fresnel + sweepBand * 0.45 + uSpeaking * 0.25);
-        float alpha = (0.18 + fresnel * 0.78 + sweepBand * 0.22) * fineScan * baseFade;
-
-        gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
-      }
-    `
+  // Interactive 3D perspective tilt on touch/move
+  faceBox.addEventListener("pointermove", (e) => {
+    const r = faceBox.getBoundingClientRect();
+    const dx = ((e.clientX - r.left) / r.width - 0.5) * 8;
+    const dy = ((e.clientY - r.top) / r.height - 0.5) * -6;
+    holoImg.style.transform = `perspective(500px) rotateY(${dx}deg) rotateX(${dy}deg) scale(1.02)`;
+  });
+  faceBox.addEventListener("pointerleave", () => {
+    holoImg.style.transform = "";
   });
 
-  const bustGroup = new THREE.Group();
-  scene.add(bustGroup);
-
-  const gauss = (d, s) => Math.exp(-(d * d) / (2 * s * s));
-
-  const headGeo = new THREE.SphereGeometry(1, 96, 96);
-  const posAttr = headGeo.attributes.position;
-  for (let i = 0; i < posAttr.count; i++) {
-    let x = posAttr.getX(i);
-    let y = posAttr.getY(i);
-    let z = posAttr.getZ(i);
-
-    const v = 1 - (y + 1) * 0.5;
-    let widthScale = 0.70;
-    if (v > 0.48) {
-      const t = (v - 0.48) / 0.52;
-      widthScale *= (1 - Math.pow(t, 1.5) * 0.46);
+  // Sync speaking glow & pulse with isMvpSpeaking
+  function syncHoloVoiceState() {
+    if (typeof isMvpSpeaking !== "undefined" && isMvpSpeaking) {
+      faceBox.classList.add("speaking");
     } else {
-      widthScale *= (0.88 + (v / 0.48) * 0.12);
+      faceBox.classList.remove("speaking");
     }
-
-    x *= widthScale;
-    y *= 0.94;
-    z *= 0.78 * (v > 0.55 ? 1 - (v - 0.55) * 0.34 : 1);
-
-    if (z > 0) {
-      const front = Math.pow(Math.max(0, z / 0.78), 1.2);
-      const sx = x / widthScale;
-      const brow = gauss(v - 0.41, 0.04) * gauss(sx, 0.45);
-      const eyeSocket = gauss(Math.abs(sx) - 0.34, 0.11) * gauss(v - 0.47, 0.05);
-      const noseBridge = gauss(sx, 0.075) * gauss(v - 0.53, 0.075);
-      const noseTip = gauss(sx, 0.065) * gauss(v - 0.60, 0.03);
-      const nostrils = gauss(Math.abs(sx) - 0.11, 0.04) * gauss(v - 0.61, 0.022);
-      const cheek = gauss(Math.abs(sx) - 0.42, 0.14) * gauss(v - 0.56, 0.065);
-      const upperLip = gauss(sx, 0.16) * gauss(v - 0.69, 0.022);
-      const lowerLip = gauss(sx, 0.14) * gauss(v - 0.73, 0.024);
-      const chin = gauss(sx, 0.16) * gauss(v - 0.86, 0.055);
-
-      z += (0.045 * brow - 0.10 * eyeSocket + 0.14 * noseBridge + 0.13 * noseTip +
-            0.05 * nostrils + 0.055 * cheek + 0.075 * upperLip + 0.07 * lowerLip + 0.065 * chin) * front;
-    }
-
-    posAttr.setXYZ(i, x, y + 0.25, z);
+    requestAnimationFrame(syncHoloVoiceState);
   }
-  headGeo.computeVertexNormals();
-  bustGroup.add(new THREE.Mesh(headGeo, holoMaterial));
-
-  const wireMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
-    wireframe: true,
-    transparent: true,
-    opacity: 0.055
-  });
-  bustGroup.add(new THREE.Mesh(headGeo, wireMat));
-  const eyeMat = new THREE.MeshBasicMaterial({
-    color: 0xe0f2fe,
-    transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending
-  });
-  for (const side of [-1, 1]) {
-    const eyeGeo = new THREE.SphereGeometry(0.068, 20, 14);
-    eyeGeo.scale(1.35, 0.52, 0.6);
-    const eye = new THREE.Mesh(eyeGeo, eyeMat);
-    eye.position.set(side * 0.22, 0.29, 0.64);
-    bustGroup.add(eye);
-  }
-
-  const braidCoords = [
-    [-0.16, -0.52, 0.36, 0.34], [-0.26, -0.62, 0.20, 0.16], [-0.32, -0.68, 0.02, -0.04], [-0.30, -0.64, -0.18, -0.24],
-    [ 0.16,  0.52, 0.36, 0.34], [ 0.26,  0.62, 0.20, 0.16], [ 0.32,  0.68, 0.02, -0.04], [ 0.30,  0.64, -0.18, -0.24]
-  ];
-  for (const [x0, x1, z0, z1] of braidCoords) {
-    const pts = [];
-    for (let s = 0; s <= 18; s++) {
-      const t = s / 18;
-      const arch = Math.sin(Math.min(1, t * 2.1) * (Math.PI / 2));
-      pts.push(new THREE.Vector3(
-        x0 + (x1 - x0) * arch + Math.sin(t * 16) * 0.015,
-        1.15 - t * 1.98,
-        z0 + (z1 - z0) * arch
-      ));
-    }
-    const curve = new THREE.CatmullRomCurve3(pts);
-    const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.032, 8, false);
-    bustGroup.add(new THREE.Mesh(tubeGeo, holoMaterial));
-  }
-
-  const bustGeo = new THREE.CylinderGeometry(0.28, 1.18, 0.72, 64, 24, true);
-  const bPos = bustGeo.attributes.position;
-  for (let i = 0; i < bPos.count; i++) {
-    const bx = bPos.getX(i);
-    const by = bPos.getY(i);
-    const bz = bPos.getZ(i);
-    const t = 1 - (by + 0.36) / 0.72;
-    const curve = Math.pow(t, 1.65);
-    const nx = bx * (0.30 + curve * 1.05) / (0.28 + t * 0.90);
-    const nz = bz * (0.28 + curve * 0.42) / (0.28 + t * 0.90);
-    bPos.setXYZ(i, nx, by - 0.78, nz);
-  }
-  bustGeo.computeVertexNormals();
-  bustGroup.add(new THREE.Mesh(bustGeo, holoMaterial));
-
-  const ringGroup = new THREE.Group();
-  ringGroup.position.y = -1.14;
-  scene.add(ringGroup);
-
-  for (let r = 0; r < 3; r++) {
-    const ringGeo = new THREE.RingGeometry(1.12 + r * 0.18, 1.15 + r * 0.18, 72);
-    ringGeo.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc,
-      transparent: true,
-      opacity: 0.72 - r * 0.22,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending
-    });
-    const ring = new THREE.Mesh(ringGeo, ringMat);
-    ring.position.y = -r * 0.02;
-    ringGroup.add(ring);
-  }
-
-  const coneGeo = new THREE.CylinderGeometry(1.48, 1.12, 2.35, 48, 1, true);
-  const coneMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    vertexShader: `
-      varying float vH;
-      void main() {
-        vH = (position.y + 1.175) / 2.35;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying float vH;
-      void main() {
-        float alpha = (1.0 - vH) * (1.0 - vH) * 0.18;
-        gl_FragColor = vec4(0.22, 0.74, 0.97, alpha);
-      }
-    `
-  });
-  const cone = new THREE.Mesh(coneGeo, coneMat);
-  cone.position.y = 0.03;
-  scene.add(cone);
-
-  const dustCount = 140;
-  const dustPos = new Float32Array(dustCount * 3);
-  for (let i = 0; i < dustCount; i++) {
-    const ang = Math.random() * Math.PI * 2;
-    const rad = 0.3 + Math.random() * 1.1;
-    dustPos[i * 3] = Math.cos(ang) * rad;
-    dustPos[i * 3 + 1] = -1.1 + Math.random() * 2.3;
-    dustPos[i * 3 + 2] = Math.sin(ang) * rad;
-  }
-  const dustGeo = new THREE.BufferGeometry();
-  dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
-  const dustMat = new THREE.PointsMaterial({
-    color: 0x7dd3fc,
-    size: 0.025,
-    transparent: true,
-    opacity: 0.65,
-    blending: THREE.AdditiveBlending
-  });
-  const dustPoints = new THREE.Points(dustGeo, dustMat);
-  scene.add(dustPoints);
-
-  let targetY = 0, targetX = 0.04;
-  canvas.addEventListener("pointermove", (e) => {
-    const b = canvas.getBoundingClientRect();
-    targetY = ((e.clientX - b.left) / b.width - 0.5) * 0.95;
-    targetX = ((e.clientY - b.top) / b.height - 0.5) * 0.4;
-  });
-
-  let lastW = 0, lastH = 0;
-  const clock = new THREE.Clock();
-
-  function animateWebGL() {
-    requestAnimationFrame(animateWebGL);
-
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
-    if (!w || !h) return;
-
-    if (w !== lastW || h !== lastH) {
-      lastW = w;
-      lastH = h;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-    }
-
-    const t = clock.getElapsedTime();
-    holoUniforms.uTime.value = t;
-    const speakTarget = isMvpSpeaking ? (Math.sin(t * 16.0) * 0.5 + 0.5) : 0;
-    holoUniforms.uSpeaking.value += (speakTarget - holoUniforms.uSpeaking.value) * 0.25;
-
-    const idleY = Math.sin(t * 0.7) * 0.18;
-    bustGroup.rotation.y += (targetY + idleY - bustGroup.rotation.y) * 0.07;
-    bustGroup.rotation.x += (targetX - bustGroup.rotation.x) * 0.07;
-    dustPoints.rotation.y = t * 0.18;
-
-    renderer.render(scene, camera);
-  }
-
-  animateWebGL();
+  syncHoloVoiceState();
 }
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initBlueDotFace);
+} else {
+  initBlueDotFace();
+}
+
 
 // ==========================================
 // Visual Diagram / Screenshot Scanner (Gemini Vision)

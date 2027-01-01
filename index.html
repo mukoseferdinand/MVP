@@ -280,18 +280,65 @@
 }
 .face-box {
   width: 100%;
-  height: 225px;
-  background: #040b18;
-  border: 1px solid rgba(56, 189, 248, 0.32);
+  height: 285px;
+  background: #030914;
+  border: 1px solid rgba(56, 189, 248, 0.45);
   border-radius: 14px;
   position: relative;
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
-#ownerFaceCanvas {
+.holo-media {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  display: block;
+  object-fit: contain;
+  transition: opacity 0.18s ease;
+  pointer-events: none;
 }
+.holo-idle-float {
+  animation: holoIdleFloat 4.5s ease-in-out infinite;
+}
+.holo-media.hidden {
+  opacity: 0;
+}
+.face-box.speaking {
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.35);
+  border-color: rgba(125, 211, 252, 0.75);
+}
+.holo-scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(56, 189, 248, 0.05) 0px,
+    rgba(56, 189, 248, 0.05) 1px,
+    transparent 2px,
+    transparent 4px
+  );
+  pointer-events: none;
+}
+.holo-sweep {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 24%;
+  background: linear-gradient(to bottom, transparent, rgba(125, 211, 252, 0.16), transparent);
+  animation: holoSweep 3.4s linear infinite;
+  pointer-events: none;
+}
+@keyframes holoIdleFloat {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  50% { transform: translateY(-3px) scale(1.012); }
+}
+@keyframes holoSweep {
+  0% { top: -30%; }
+  100% { top: 110%; }
+}
+
 .words-panel {
   background: rgba(4, 11, 24, 0.85);
   border: 1px solid rgba(56, 189, 248, 0.28);
@@ -330,8 +377,11 @@
       <!-- OWNER-ONLY DIGITAL BLUE DOT FACE + WORDS PANEL -->
 <div id="ownerHoloConsole" class="owner-holo-card">
   <div class="holo-title">Owner Hologram Console</div>
-  <div class="face-box">
-    <canvas id="ownerFaceCanvas"></canvas>
+      <div class="face-box" id="ownerFaceBox">
+        <img id="holoIdleImg" class="holo-media holo-idle-float" src="holo-idle.png" alt="Hologram Idle" />
+    <video id="holoTalkVid" class="holo-media hidden" src="holo-talk.mp4" loop muted playsinline></video>
+    <div class="holo-scanlines"></div>
+    <div class="holo-sweep"></div>
   </div>
   <div class="words-panel">
     <div class="words-header">● MVP Core Voice Feed</div>
@@ -567,7 +617,57 @@
       }
     };
   </script>
-  <script src="three.min.js"></script>
-  <script src="app.js?v=5"></script>
+  <script>
+  (function () {
+    const faceBox = document.getElementById("ownerFaceBox");
+    const idleImg = document.getElementById("holoIdleImg");
+    const talkVid = document.getElementById("holoTalkVid");
+    if (!faceBox || !idleImg || !talkVid) return;
+
+    let wasSpeaking = false;
+
+    document.addEventListener("pointerdown", () => {
+      talkVid.load();
+      talkVid.play().then(() => {
+        if (!wasSpeaking) {
+          talkVid.pause();
+          talkVid.currentTime = 0;
+        }
+      }).catch(() => {});
+    }, { once: true });
+
+    function startTalkVideo() {
+      faceBox.classList.add("speaking");
+      idleImg.classList.add("hidden");
+      talkVid.classList.remove("hidden");
+      talkVid.currentTime = 0;
+      talkVid.play().catch(() => {});
+    }
+
+    function stopTalkVideo() {
+      faceBox.classList.remove("speaking");
+      talkVid.classList.add("hidden");
+      talkVid.pause();
+      idleImg.classList.remove("hidden");
+    }
+
+    function syncHoloMedia() {
+      const speaking = Boolean(window.isMvpSpeaking) || (typeof isMvpSpeaking !== "undefined" && isMvpSpeaking);
+
+      if (speaking && !wasSpeaking) {
+        wasSpeaking = true;
+        startTalkVideo();
+      } else if (!speaking && wasSpeaking) {
+        wasSpeaking = false;
+        stopTalkVideo();
+      }
+
+      requestAnimationFrame(syncHoloMedia);
+    }
+
+    syncHoloMedia();
+  })();
+</script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
